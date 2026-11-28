@@ -1,0 +1,26 @@
+#!/bin/sh
+# Otavix: lançador dos programas do VU1 no Linux (o mesmo papel do "otx_ferramentas.exe lanca" do Windows). O nome
+# termina em .exe porque o cmake\CMakeLists.txt do motor chama "<lançador>.exe lanca <compilador> <argumentos>".
+# O compilador já é o clang-cl: os vu1_programas_*.cpp ganham aliasing estrito, sem FMA e /O1 (PS2X_CLANG_VU1_EXTRA
+# troca o /O1); o resto passa direto. O CMake põe "-- <fonte>" no fim, e tudo depois do "--" o clang-cl lê como
+# arquivo: as flags entram antes dele (o /O1 depois do /O2 da configuração, para valer).
+[ "${1:-}" = lanca ] && shift
+vu1=0
+for a in "$@"; do case "$a" in *vu1_programas_*.cpp) vu1=1 ;; esac; done
+if [ "$vu1" = 1 ] && [ "${PS2X_CLANG_VU1:-1}" != 0 ]; then
+    cc=$1; shift
+    extra=${PS2X_CLANG_VU1_EXTRA-/O1}
+    n=$#; posto=0
+    for a in "$@"; do
+        if [ "$a" = -- ] && [ $posto = 0 ]; then
+            # shellcheck disable=SC2086
+            set -- "$@" /clang:-fstrict-aliasing /clang:-ffp-contract=off $extra; posto=1
+        fi
+        set -- "$@" "$a"
+    done
+    shift "$n"
+    # shellcheck disable=SC2086
+    [ $posto = 0 ] && set -- "$@" /clang:-fstrict-aliasing /clang:-ffp-contract=off $extra
+    exec "$cc" "$@"
+fi
+exec "$@"

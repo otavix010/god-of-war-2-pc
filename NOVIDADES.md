@@ -3,6 +3,14 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 28/11/2026 · 0.1.25
+### pt
+- **Motor PS2 0.1.38:** prepara o port para o Linux (Steam Deck e outros, pelo Proton): o save state funciona pelo Proton (lá o estado é gravado sem compressão) e um estado salvo no Windows mostra um aviso em vez de fechar o jogo. No Windows nada muda.
+### en
+- **PS2 engine 0.1.38:** gets the port ready for Linux (Steam Deck and others, through Proton): save states work through Proton (there the state is saved uncompressed) and a state saved on Windows shows a notice instead of closing the game. Nothing changes on Windows.
+### es
+- **Motor PS2 0.1.38:** prepara el port para Linux (Steam Deck y otros, con Proton): el save state funciona con Proton (allí el estado se guarda sin compresión) y un estado guardado en Windows muestra un aviso en vez de cerrar el juego. En Windows no cambia nada.
+
 ## 27/11/2026 · 0.1.24
 ### pt
 - **Motor PS2 0.1.37:** o save state ficou mais confiável ao carregar um estado na mesma sessão: agora ele guarda também a textura que estava sendo enviada ao GS e a máscara de profundidade, e as texturas não ficam mais com blocos ou lixo colorido depois da carga. Estados salvos na versão anterior não carregam nesta; o aviso na tela explica.
