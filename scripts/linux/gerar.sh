@@ -112,11 +112,14 @@ JOGO_SH=$(python3 - "$R/jogo/jogo.json" <<'EOF'
 import json, shlex, sys
 j = json.load(open(sys.argv[1], encoding='utf-8'))
 def v(n, x): print(f'J_{n}={shlex.quote(str(x))}')
+def lst(x, sep):  # como o -join do PowerShell: uma string sozinha ("vu1_quentes": "todos") vai inteira
+    return x if isinstance(x, str) else sep.join(x or [])
 v('NOME', j['nome']); v('SERIAL', j['serial']); v('ELF', j['elf']); v('EXE', j['exe']); v('VERSAO', j['versao'])
 v('CD_ROOT', j.get('cd_root') or '')
-v('ELF_SHA1', ' '.join(j.get('elf_sha1') or [])); v('ISO_SHA1', ' '.join(j.get('iso_sha1') or []))
-v('VU1_QUENTES', ','.join(j.get('vu1_quentes') or []))
+v('ELF_SHA1', lst(j.get('elf_sha1'), ' ')); v('ISO_SHA1', lst(j.get('iso_sha1'), ' '))
+v('VU1_QUENTES', lst(j.get('vu1_quentes'), ','))
 v('AMBIENTE', '\n'.join(f'{k}={x}' for k, x in (j.get('ambiente') or {}).items()))
+v('ELF_ESTENDIDO', json.dumps(j['elf_estendido']) if j.get('elf_estendido') else '')
 EOF
 ) || { echo "[gerar] ERRO: jogo/jogo.json ilegível"; exit 1; }
 eval "$JOGO_SH"
@@ -334,15 +337,94 @@ etapa 2_disco disco
 # ---------------------------------------------------------------------------- 4. tradução
 RUNNER=$C/src/runner
 HLE=$T/hle.txt
+# ELF estendido (jogo.json "elf_estendido", ex.: Tekken 5): o executável do disco é só um carregador e o código fica
+# comprimido num arquivo do disco; descomprime as entradas e as põe no ELF (cópia em trabalho/traduzir/<elf>.ext), com o
+# SHA-1 conferido. Sem "elf_estendido", é o ELF do disco. Escreve o caminho em ELF_BASE.
+elf_estendido() {
+    ELF_BASE=$ELF
+    [ -n "$J_ELF_ESTENDIDO" ] || return 0
+    local saida=$T/traduzir/$J_ELF.ext esp arq
+    esp=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["sha1"])' "$J_ELF_ESTENDIDO")
+    if [ -f "$saida" ] && [ "$(sha1_de "$saida")" = "$esp" ]; then ELF_BASE=$saida; return 0; fi
+    arq=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["arquivo"])' "$J_ELF_ESTENDIDO")
+    [ -f "$T/disc/$arq" ] || falha "falta $arq no disco extraído ($T/disc): gere de novo desde a ISO (--de 2_disco)"
+    msg "descomprimindo o código do jogo ($arq) / unpacking the game code / descomprimiendo el código del juego"
+    mkdir -p "$T/traduzir"
+    python3 - "$ELF" "$T/disc/$arq" "$saida" "$J_ELF_ESTENDIDO" >> "$LOG" 2>&1 <<'EOF' || { rm -f "$saida"; falha "não deu para descomprimir o código de $arq (veja $LOG)"; }
+import json, struct, sys
+elf = open(sys.argv[1], 'rb').read(); ee = json.loads(sys.argv[4])
+def descomprime(d):
+    # LZ do Tekken 5 (FUN_00d06010 do SLUS_210.59): byte de flags com bit sentinela; bit 1 = literal; bit 0 = par
+    # (hi, lo): distância = v & 0x7FF (0 -> 0x800), tamanho = (v >> 11) & 31 (0 -> 32); flags 0 encerra
+    o = bytearray(); i = 0; flag = d[i]; i += 1
+    while flag != 0:
+        if flag < 2: flag = d[i]; i += 1; continue
+        while True:
+            if flag & 1: o.append(d[i]); i += 1
+            else:
+                v = (d[i] << 8) | d[i + 1]; i += 2
+                dist = (v & 0x7FF) or 0x800; n = ((v >> 11) & 31) or 32
+                p = len(o) - dist
+                for k in range(n): o.append(o[p + k])
+            flag >>= 1
+            if flag < 2: break
+        flag = d[i]; i += 1
+    return bytes(o)
+U = lambda b, o: struct.unpack_from('<I', b, o)[0]
+ents = [int(e['entrada']) for e in ee['entradas']]; ends = [int(str(e['endereco']), 16) for e in ee['entradas']]
+dados = []
+with open(sys.argv[2], 'rb') as f:
+    cab = f.read(0x800)
+    for k in ents:
+        off, tam = U(cab, 4 + 8 * k), U(cab, 8 + 8 * k)
+        f.seek(off); c = f.read(tam)
+        if len(c) != tam: sys.exit(f'entrada {k} curta')
+        dados.append(descomprime(c))
+b = bytearray(elf)
+phoff = U(elf, 0x1C); phnum, = struct.unpack_from('<H', elf, 0x2C)
+if struct.unpack_from('<H', elf, 0x2A)[0] != 32: sys.exit('cabeçalho de programa inesperado')
+primeiro = min([U(elf, phoff + 32 * i + 4) for i in range(phnum) if U(elf, phoff + 32 * i) == 1] or [2**32 - 1])
+def anexa(blob):
+    while len(b) % 0x80: b.append(0)
+    o = len(b); b.extend(blob); return o
+feitos = [False] * len(ents)
+# primeiro as entradas que caem num PT_LOAD que o ELF já reserva (bss): ele passa a ter dados
+for i in range(phnum):
+    p = phoff + 32 * i
+    if U(elf, p) != 1: continue
+    for k in range(len(ents)):
+        if feitos[k] or U(elf, p + 8) != ends[k]: continue
+        if len(dados[k]) > U(elf, p + 20): sys.exit('entrada maior que o segmento')
+        o = anexa(dados[k])
+        struct.pack_into('<I', b, p + 4, o); struct.pack_into('<I', b, p + 16, len(dados[k])); struct.pack_into('<I', b, p + 24, U(elf, p + 24) | 5)
+        feitos[k] = True
+# as outras ganham um cabeçalho novo
+for k in range(len(ents)):
+    if feitos[k]: continue
+    if phoff + 32 * (phnum + 1) > primeiro: sys.exit('sem espaço para mais um cabeçalho de programa')
+    o = anexa(dados[k]); p = phoff + 32 * phnum
+    struct.pack_into('<8I', b, p, 1, o, ends[k], ends[k], len(dados[k]), len(dados[k]), 7, 0x80)
+    phnum += 1; struct.pack_into('<H', b, 0x2C, phnum)
+open(sys.argv[3], 'wb').write(b)
+EOF
+    local h; h=$(sha1_de "$saida")
+    if [ "$h" != "$esp" ]; then
+        rm -f "$saida"
+        falha "o código descomprimido de $arq não é o esperado (SHA-1 $h): ISO de outra versão ou danificada"
+    fi
+    echo "ELF estendido: $saida ($h)" >> "$LOG"
+    ELF_BASE=$saida
+}
 traduzir() {
     mkdir -p "$C"; rm -rf "$RUNNER"; mkdir -p "$RUNNER"
     cp "$PAC/cmake/CMakeLists.txt" "$C/CMakeLists.txt"
-    local elfT=$ELF rem=$R/jogo/remendos.txt g=$T/gerado extras=$R/jogo/entradas_extra.txt
+    elf_estendido   # o do disco ou o estendido (código descomprimido)
+    local elfT=$ELF_BASE rem=$R/jogo/remendos.txt g=$T/gerado extras=$R/jogo/entradas_extra.txt
     if [ -f "$rem" ]; then
         # remendos.txt do jogo ("<endereço hex> <instrução hex>  # comentário"): instruções trocadas só no código traduzido,
         # numa cópia do executável (o do disco fica como está)
         elfT=$T/traduzir/$J_ELF; mkdir -p "$T/traduzir"
-        python3 - "$ELF" "$elfT" "$rem" >> "$LOG" 2>&1 <<'EOF' || falha 'remendo fora do executável (jogo/remendos.txt)'
+        python3 - "$ELF_BASE" "$elfT" "$rem" >> "$LOG" 2>&1 <<'EOF' || falha 'remendo fora do executável (jogo/remendos.txt)'
 import struct, sys
 b = bytearray(open(sys.argv[1], 'rb').read())
 phoff, = struct.unpack_from('<I', b, 0x1C); phtam, phnum = struct.unpack_from('<HH', b, 0x2A)
@@ -362,7 +444,7 @@ print(f'{n} remendos de instrução (jogo/remendos.txt)')
 EOF
     fi
     msg 'mapa das funções do sistema (HLE)'
-    ferr mapa_hle_proprio "$(z "$R/jogo")" "$(z "$HLE")" --elf "$(z "$ELF")" --lista "$(z "$PAC/include/ps2xRuntime/ps2_call_list.h")" --fora "$(z "$PAC/ferramentas/hle_fora.txt")"
+    ferr mapa_hle_proprio "$(z "$R/jogo")" "$(z "$HLE")" --elf "$(z "$ELF_BASE")" --lista "$(z "$PAC/include/ps2xRuntime/ps2_call_list.h")" --fora "$(z "$PAC/ferramentas/hle_fora.txt")"
     rm -rf "$g"; mkdir -p "$g"
     [ -f "$extras" ] && extras=$(z "$extras") || extras=-
     msg 'traduzindo o código do jogo (alguns minutos)'
@@ -377,7 +459,7 @@ p = sys.argv[1]; t = open(p, 'rb').read()
 open(p, 'wb').write(t.replace(b'#include "otx_abi.h"', b'#define OTX_ABI_RUNTIME_ATUAL\n#include "otx_abi.h"'))
 EOF
     msg 'tabela de funções'
-    ferr tabela_propria "$(z "$RUNNER/otx_jogo_tabela.cpp")" "$(z "$RUNNER/register_functions.cpp")" "$(z "$R/jogo")" --elf "$(z "$ELF")" --hle "$(z "$HLE")"
+    ferr tabela_propria "$(z "$RUNNER/otx_jogo_tabela.cpp")" "$(z "$RUNNER/register_functions.cpp")" "$(z "$R/jogo")" --elf "$(z "$ELF_BASE")" --hle "$(z "$HLE")"
     rm -f "$RUNNER/otx_jogo_tabela.cpp"; rm -rf "$g"
     echo "$(ls "$RUNNER" | wc -l) arquivos em codigo/src/runner" >> "$LOG"
 }
@@ -390,7 +472,8 @@ vu1() {
     local vu=$C/src/vu dv=$T/vu1 rec=$R/jogo/vu1_receita.json ok=0
     rm -rf "$vu" "$dv"; mkdir -p "$vu"
     if [ -f "$rec" ]; then
-        if "$WINE" "$PAC/bin/otx_ferramentas.exe" extrai_vu1 extrai "$(z "$rec")" "$(z "$ELF")" "$(z "$dv")" >> "$LOG" 2>&1; then ok=1
+        elf_estendido   # o microcódigo pode estar no código descomprimido (Tekken 5)
+        if "$WINE" "$PAC/bin/otx_ferramentas.exe" extrai_vu1 extrai "$(z "$rec")" "$(z "$ELF_BASE")" "$(z "$dv")" >> "$LOG" 2>&1; then ok=1
         else msg 'AVISO: não deu para montar o VU1 nativo; a geometria fica no interpretador (mais lento)'; fi
     fi
     if [ $ok = 0 ]; then mkdir -p "$dv"; : > "$dv/inicios.txt"; : > "$dv/extras.txt"; fi
