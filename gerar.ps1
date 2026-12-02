@@ -344,6 +344,60 @@ if (-not (Test-Path -LiteralPath $FERR)) { throw "o motor em $PAC não tem bin\o
 $usoFerr = SemExcecao { & $FERR 2>&1 | Out-String }
 if ($usoFerr -notmatch 'extrai_iso' -or $usoFerr -notmatch '\blanca\b') { throw "o bin\otx_ferramentas.exe do motor em $PAC é de uma versão antiga: gere de novo a partir do motor (-RefazerDe 3)" }
 
+# 02/12 (report 1563): a pasta escolhida no lugar da ISO não tem a .iso (nem até 2 níveis abaixo): diz o que achou
+# nela, em vez de um erro genérico. O launcher já resolve uma .iso até 2 níveis e um compactado sozinho; isto é o resto.
+function Explica-Pasta([string]$pasta) {
+    $s = $JOGO.serial
+    $base = (Resolve-Path -LiteralPath $pasta).Path.TrimEnd('\')
+    $tudo = @(Get-ChildItem -LiteralPath $base -Recurse -Depth 3 -File -Force -ErrorAction SilentlyContinue)
+    $nomes = { param($l) (@($l | Select-Object -First 3 | ForEach-Object { $_.FullName.Substring($base.Length).TrimStart('\') }) -join ', ') }
+    $de = { param($exts) @($tudo | Where-Object { $exts -contains $_.Extension.ToLowerInvariant() }) }
+    $cab = "$base é uma pasta, não a ISO / is a folder, not the ISO / es una carpeta, no la ISO.`r`n"
+    $img = @(& $de @('.iso', '.bin', '.img') | Where-Object { $_.Length -ge 100MB })
+    if ($img.Count -ge 1) {
+        $n = & $nomes $img
+        return ($cab + "  Escolha o próprio arquivo da imagem do disco ($n), não a pasta. O port lê .iso e também BIN/IMG de 2048 ou 2352 bytes por setor ($s).`r`n" +
+                       "  Choose the disc image file itself ($n), not the folder. The port reads .iso and also 2048- or 2352-byte-per-sector BIN/IMG ($s).`r`n" +
+                       "  Elige el propio archivo de imagen del disco ($n), no la carpeta. El port lee .iso y también BIN/IMG de 2048 o 2352 bytes por sector ($s).")
+    }
+    $comp = & $de @('.7z', '.zip', '.rar', '.gz', '.xz', '.tar')
+    if ($comp.Count -ge 1) {
+        $n = & $nomes $comp
+        return ($cab + "  A ISO está compactada ($n): extraia primeiro (7-Zip ou WinRAR) e escolha o arquivo .iso extraído ($s).`r`n" +
+                       "  The ISO is compressed ($n): extract it first (7-Zip or WinRAR) and choose the extracted .iso file ($s).`r`n" +
+                       "  La ISO está comprimida ($n): extráela primero (7-Zip o WinRAR) y elige el archivo .iso extraído ($s).")
+    }
+    $outro = & $de @('.chd', '.cso', '.zso', '.mdf', '.mds', '.nrg', '.cue', '.ecm')
+    if ($outro.Count -ge 1) {
+        $n = & $nomes $outro
+        return ($cab + "  A imagem está num formato que o port não lê ($n): converta para .iso (CHD com o chdman, CSO/ZSO com o maxcso) ou crie a ISO de novo a partir do DVD ($s).`r`n" +
+                       "  The image is in a format the port can't read ($n): convert it to .iso (CHD with chdman, CSO/ZSO with maxcso) or make the ISO again from the DVD ($s).`r`n" +
+                       "  La imagen está en un formato que el port no lee ($n): conviértela a .iso (CHD con chdman, CSO/ZSO con maxcso) o crea la ISO de nuevo desde el DVD ($s).")
+    }
+    $cnf = @($tudo | Where-Object { $_.Name -eq 'SYSTEM.CNF' })
+    if ($cnf.Count -ge 1) {
+        return ($cab + "  A pasta tem os arquivos do disco extraídos (SYSTEM.CNF), não a imagem: o port precisa do arquivo .iso do DVD ($s).`r`n" +
+                       "  The folder has the disc's extracted files (SYSTEM.CNF), not the image: the port needs the DVD's .iso file ($s).`r`n" +
+                       "  La carpeta tiene los archivos del disco extraídos (SYSTEM.CNF), no la imagen: el port necesita el archivo .iso del DVD ($s).")
+    }
+    $peq = & $de @('.iso', '.bin', '.img')
+    if ($peq.Count -ge 1) {
+        $n = & $nomes $peq; $mb = [math]::Round(($peq | Measure-Object Length -Maximum).Maximum / 1MB, 1)
+        return ($cab + "  A imagem da pasta tem só $mb MB ($n): está incompleta ou não é o jogo. Copie ou crie a ISO de novo ($s).`r`n" +
+                       "  The image in the folder is only $mb MB ($n): it is incomplete or not the game. Copy or make the ISO again ($s).`r`n" +
+                       "  La imagen de la carpeta tiene solo $mb MB ($n): está incompleta o no es el juego. Copia o crea la ISO de nuevo ($s).")
+    }
+    if ($tudo.Count -eq 0) {
+        return ($cab + "  A pasta está vazia: escolha o arquivo .iso do jogo ($s).`r`n" +
+                       "  The folder is empty: choose the game's .iso file ($s).`r`n" +
+                       "  La carpeta está vacía: elige el archivo .iso del juego ($s).")
+    }
+    $n = & $nomes $tudo
+    return ($cab + "  Não achei nenhuma imagem de disco nela (há $n...): escolha o arquivo .iso do jogo ($s).`r`n" +
+                   "  No disc image found in it (it has $n...): choose the game's .iso file ($s).`r`n" +
+                   "  No encontré ninguna imagen de disco en ella (tiene $n...): elige el archivo .iso del juego ($s).")
+}
+
 # ---------------------------------------------------------------------------- disco (extração)
 Etapa '2_disco' {
     # 22/11 (reports 1434/1447): letra do drive de uma ISO montada ou de um DVD, ou pasta com a .iso dentro
@@ -368,12 +422,13 @@ Etapa '2_disco' {
                        "  El juego está en un DVD en la unidad: primero crea la ISO del DVD (ImgBurn u otro programa de copia: `"crear archivo de imagen desde el disco`") y elige el archivo .iso ($($JOGO.serial)).")
             }
         } else {
-            $isos = @(Get-ChildItem -LiteralPath $pasta -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.iso' -and $_.Length -ge 100MB })
+            # a mesma regra do launcher: uma .iso até 2 níveis abaixo da pasta
+            $isos = @(Get-ChildItem -LiteralPath $pasta -Recurse -Depth 2 -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.iso' })
             if ($isos.Count -eq 1) {
                 Msg "$pasta é uma pasta; vou usar a ISO dela / is a folder; using its ISO: $($isos[0].Name)"
                 $Iso = $isos[0].FullName
             } elseif ($isos.Count -gt 1) {
-                $nomes = ($isos | ForEach-Object { $_.Name }) -join ', '
+                $nomes = ($isos | ForEach-Object { $_.FullName.Substring($pasta.TrimEnd('\').Length).TrimStart('\') }) -join ', '
                 throw ("$pasta é uma pasta com $($isos.Count) ISOs ($nomes).`r`n" +
                        "  Escolha o arquivo .iso do $($JOGO.nome) ($($JOGO.serial)), não a pasta.`r`n" +
                        "  Choose the $($JOGO.nome) .iso file ($($JOGO.serial)), not the folder.`r`n" +
@@ -381,7 +436,7 @@ Etapa '2_disco' {
             }
         }
     }
-    if (Test-Path -LiteralPath $Iso -PathType Container) { throw "$Iso é uma pasta, não a ISO: escolha o arquivo .iso do jogo (imagem do DVD original, $($JOGO.serial); cópias ripadas/dubladas em pasta não servem)" }
+    if (Test-Path -LiteralPath $Iso -PathType Container) { throw (Explica-Pasta $Iso) }
     if (-not (Test-Path -LiteralPath $Iso -PathType Leaf)) { throw "a ISO não existe: $Iso (escolha o arquivo .iso de novo)" }
     $Iso = (Resolve-Path -LiteralPath $Iso).Path
     $tam = (Get-Item -LiteralPath $Iso).Length

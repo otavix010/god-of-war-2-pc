@@ -151,7 +151,63 @@ trap 'rm -f "$TRAVA"' EXIT
 ISO_TXT=$T/iso.txt
 [ -z "$ISO" ] && [ -f "$ISO_TXT" ] && ISO=$(head -1 "$ISO_TXT")
 [ -n "$ISO" ] || falha "sem a ISO do jogo: use --iso <arquivo .iso do $J_NOME ($J_VERSAO)>"
-[ -d "$ISO" ] && falha "$ISO é uma pasta, não a ISO: escolha o arquivo .iso do jogo (imagem do DVD original, $J_SERIAL)"
+# 02/12 (report 1563): pasta no lugar da ISO, com a regra do launcher e do gerar.ps1: uma .iso até 2 níveis abaixo é a ISO;
+# sem nenhuma, diz o que achou na pasta (pt/en/es) em vez de um erro genérico
+explica_pasta() {
+    local p=${1%/} s=$J_SERIAL lista n mb
+    lista=$(find "$p" -mindepth 1 -maxdepth 4 -type f -printf '%s\t%P\n' 2>/dev/null)   # tamanho<TAB>caminho, até 3 níveis abaixo
+    ach() {   # $1 = regex do nome (em minúsculas; vai pelo ambiente, o -v do awk estragaria o \.); $2/$3 = tamanho mínimo/máximo em bytes; até 3 nomes, separados por vírgula
+        RE=$1 awk -F'\t' -v min="${2:-0}" -v max="${3:-0}" 'tolower($2) ~ ENVIRON["RE"] && $1 >= min && (max == 0 || $1 < max) { print $2 }' <<< "$lista" |
+            head -3 | paste -sd, - | sed 's/,/, /g'
+    }
+    echo "$p é uma pasta, não a ISO / is a folder, not the ISO / es una carpeta, no la ISO."
+    if n=$(ach '\.(iso|bin|img)$' 104857600) && [ -n "$n" ]; then
+        echo "  Escolha o próprio arquivo da imagem do disco ($n), não a pasta. O port lê .iso e também BIN/IMG de 2048 ou 2352 bytes por setor ($s)."
+        echo "  Choose the disc image file itself ($n), not the folder. The port reads .iso and also 2048- or 2352-byte-per-sector BIN/IMG ($s)."
+        echo "  Elige el propio archivo de imagen del disco ($n), no la carpeta. El port lee .iso y también BIN/IMG de 2048 o 2352 bytes por sector ($s)."
+    elif n=$(ach '\.(7z|zip|rar|gz|xz|tar)$') && [ -n "$n" ]; then
+        echo "  A ISO está compactada ($n): extraia primeiro (no gerenciador de arquivos ou com 7z/unzip/unrar) e escolha o arquivo .iso extraído ($s)."
+        echo "  The ISO is compressed ($n): extract it first (in the file manager or with 7z/unzip/unrar) and choose the extracted .iso file ($s)."
+        echo "  La ISO está comprimida ($n): extráela primero (en el gestor de archivos o con 7z/unzip/unrar) y elige el archivo .iso extraído ($s)."
+    elif n=$(ach '\.(chd|cso|zso|mdf|mds|nrg|cue|ecm)$') && [ -n "$n" ]; then
+        echo "  A imagem está num formato que o port não lê ($n): converta para .iso (CHD com o chdman, CSO/ZSO com o maxcso) ou crie a ISO de novo a partir do DVD ($s)."
+        echo "  The image is in a format the port can't read ($n): convert it to .iso (CHD with chdman, CSO/ZSO with maxcso) or make the ISO again from the DVD ($s)."
+        echo "  La imagen está en un formato que el port no lee ($n): conviértela a .iso (CHD con chdman, CSO/ZSO con maxcso) o crea la ISO de nuevo desde el DVD ($s)."
+    elif awk -F'\t' '$2 ~ /(^|\/)SYSTEM\.CNF$/ { a = 1 } END { exit !a }' <<< "$lista"; then
+        echo "  A pasta tem os arquivos do disco (SYSTEM.CNF: um DVD ou ISO montado, ou extraído), não a imagem: o port precisa do arquivo .iso do DVD ($s)."
+        echo "  The folder has the disc's files (SYSTEM.CNF: a mounted DVD or ISO, or extracted files), not the image: the port needs the DVD's .iso file ($s)."
+        echo "  La carpeta tiene los archivos del disco (SYSTEM.CNF: un DVD o ISO montado, o extraídos), no la imagen: el port necesita el archivo .iso del DVD ($s)."
+    elif n=$(ach '\.(iso|bin|img)$') && [ -n "$n" ]; then
+        mb=$(awk -F'\t' 'tolower($2) ~ /\.(iso|bin|img)$/ && $1 > m { m = $1 } END { printf "%.1f", m / 1048576 }' <<< "$lista")
+        echo "  A imagem da pasta tem só $mb MB ($n): está incompleta ou não é o jogo. Copie ou crie a ISO de novo ($s)."
+        echo "  The image in the folder is only $mb MB ($n): it is incomplete or not the game. Copy or make the ISO again ($s)."
+        echo "  La imagen de la carpeta tiene solo $mb MB ($n): está incompleta o no es el juego. Copia o crea la ISO de nuevo ($s)."
+    elif [ -z "$lista" ]; then
+        echo "  A pasta está vazia: escolha o arquivo .iso do jogo ($s)."
+        echo "  The folder is empty: choose the game's .iso file ($s)."
+        echo "  La carpeta está vacía: elige el archivo .iso del juego ($s)."
+    else
+        n=$(cut -f2 <<< "$lista" | head -3 | paste -sd, - | sed 's/,/, /g')
+        echo "  Não achei nenhuma imagem de disco nela (há $n...): escolha o arquivo .iso do jogo ($s)."
+        echo "  No disc image found in it (it has $n...): choose the game's .iso file ($s)."
+        echo "  No encontré ninguna imagen de disco en ella (tiene $n...): elige el archivo .iso del juego ($s)."
+    fi
+}
+if [ -d "$ISO" ]; then
+    mapfile -t ISOS < <(find "${ISO%/}" -mindepth 1 -maxdepth 3 -type f -iname '*.iso' 2>/dev/null | sort)
+    if [ ${#ISOS[@]} -eq 1 ]; then
+        msg "${ISO%/} é uma pasta; vou usar a ISO dela / is a folder; using its ISO: ${ISOS[0]#"${ISO%/}"/}"
+        ISO=${ISOS[0]}
+    elif [ ${#ISOS[@]} -gt 1 ]; then
+        n=$(printf '%s\n' "${ISOS[@]#"${ISO%/}"/}" | head -5 | paste -sd, - | sed 's/,/, /g')
+        falha "${ISO%/} é uma pasta com ${#ISOS[@]} ISOs ($n).
+  Escolha o arquivo .iso do $J_NOME ($J_SERIAL), não a pasta.
+  Choose the $J_NOME .iso file ($J_SERIAL), not the folder.
+  Elige el archivo .iso de $J_NOME ($J_SERIAL), no la carpeta."
+    else
+        falha "$(explica_pasta "$ISO")"
+    fi
+fi
 [ -f "$ISO" ] || falha "a ISO não existe: $ISO"
 ISO=$(realpath "$ISO")
 case "$ISO" in *$'\n'*) falha 'o caminho da ISO tem quebra de linha: renomeie o arquivo' ;; esac
