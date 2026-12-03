@@ -3,6 +3,14 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 02/12/2026 · 0.1.28
+### pt
+- **Versão europeia (PAL, SCES-54206):** o gerador aceita agora também o disco europeu ("God of War II (Europe, Australia)"), com a tela de idioma do próprio jogo: inglês, francês, alemão, italiano, russo e espanhol. Ele reconhece sozinho a edição pela ISO e usa os arquivos dela (`jogo/edicoes/SCES-54206`). Quem já gerou com a versão americana e escolhe a europeia (ou o contrário) tem a tradução e a compilação refeitas automaticamente. A versão americana não muda. Vale também no Linux (`scripts/linux/gerar.sh`).
+### en
+- **European version (PAL, SCES-54206):** the generator now also accepts the European disc ("God of War II (Europe, Australia)"), with the game's own language screen: English, French, German, Italian, Russian and Spanish. It detects the edition from the ISO by itself and uses its files (`jogo/edicoes/SCES-54206`). If you already generated with the US version and choose the European one (or the other way round), translation and build are redone automatically. The US version does not change. The same goes for Linux (`scripts/linux/gerar.sh`).
+### es
+- **Versión europea (PAL, SCES-54206):** el generador ahora también acepta el disco europeo ("God of War II (Europe, Australia)"), con la pantalla de idioma del propio juego: inglés, francés, alemán, italiano, ruso y español. Reconoce solo la edición por la ISO y usa sus archivos (`jogo/edicoes/SCES-54206`). Si ya generaste con la versión estadounidense y eliges la europea (o al revés), la traducción y la compilación se rehacen automáticamente. La versión estadounidense no cambia. En Linux (`scripts/linux/gerar.sh`) vale lo mismo.
+
 ## 02/12/2026 · 0.1.27
 ### pt
 - **Pasta no lugar da ISO:** se você escolher uma pasta, o gerador usa a .iso que estiver nela (até 2 níveis abaixo, como o launcher). Sem nenhuma, ele diz o que achou na pasta (ISO compactada, imagem em outro formato, arquivos extraídos do disco, imagem incompleta ou pasta vazia), em português, inglês e espanhol, em vez de um erro genérico. No Linux (`scripts/linux/gerar.sh`) vale o mesmo.

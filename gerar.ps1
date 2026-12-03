@@ -64,6 +64,36 @@ function Tira-Marcas([int]$de) {
     Get-ChildItem $OUT -Filter '*.ok' | Where-Object { $_.Name -match '^\d+_' -and [int]($_.Name.Split('_')[0]) -ge $de } | Remove-Item -Force
 }
 if ($RefazerDe -gt 0) { Tira-Marcas $RefazerDe }
+# 02/12 (report 1565): port que aceita mais de uma edição do disco. jogo.json "edicoes": { "<executável>": "<pasta em jogo\>" };
+# a edição é a do executável que a ISO tem (etapa 2_disco, gravada em trabalho\edicao.txt). Os arquivos da pasta da edição
+# (jogo.json dela, lista de funções, receita do VU1...) substituem os de jogo\ numa cópia em trabalho\jogo_edicao, que as
+# etapas seguintes usam no lugar de jogo\. Sem "edicoes" (ou com a edição de jogo\), nada muda: $JD é o próprio jogo\.
+$JOGO_BASE = $JOGO
+$JD = Join-Path $R 'jogo'
+function Edicoes { if ($JOGO_BASE.edicoes) { @($JOGO_BASE.edicoes.PSObject.Properties | ForEach-Object { $_.Name }) } else { @() } }
+function Jogo-Da-Edicao([string]$ed) {
+    if (-not $ed) { return $JOGO_BASE }
+    Get-Content -Raw -Encoding UTF8 (Join-Path $R ('jogo\' + $JOGO_BASE.edicoes.$ed + '\jogo.json')) | ConvertFrom-Json
+}
+function Usar-Edicao([string]$ed) {
+    if ($ed -and (Edicoes) -notcontains $ed) { $ed = '' }
+    $script:EDICAO = $ed
+    $script:JOGO = Jogo-Da-Edicao $ed
+    $script:JD = Join-Path $R 'jogo'
+    if ($ed) {
+        $d = Join-Path $T 'jogo_edicao'
+        if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
+        New-Item -ItemType Directory -Force $d | Out-Null
+        Get-ChildItem -LiteralPath (Join-Path $R 'jogo') -File | Copy-Item -Destination $d -Force
+        Get-ChildItem -LiteralPath (Join-Path $R ('jogo\' + $JOGO_BASE.edicoes.$ed)) -File | Copy-Item -Destination $d -Force
+        $script:JD = $d
+    }
+    $script:ELF = Join-Path $T ('disc\' + $script:JOGO.elf)
+}
+$EDICAO_TXT = Join-Path $T 'edicao.txt'
+$edGravada = ''
+if (Test-Path -LiteralPath $EDICAO_TXT) { $edGravada = (Get-Content -LiteralPath $EDICAO_TXT -TotalCount 1 -Encoding UTF8) -as [string]; if (-not $edGravada) { $edGravada = '' } }
+Usar-Edicao $edGravada.Trim()
 
 function Msg($t) { Write-Host "[gerar] $t" -ForegroundColor Cyan }
 # roda um programa externo sem que o stderr dele vire exceção (Windows PowerShell 5.1 com
@@ -444,17 +474,36 @@ Etapa '2_disco' {
     Msg "conferindo a ISO ($([math]::Round($tam / 1GB, 2)) GB)"
     $h = Sha1 $Iso
     Anotar $LOG "SHA-1 da ISO: $h"
-    if ($JOGO.iso_sha1 -notcontains $h) {
+    $shaConhecidos = @($JOGO_BASE.iso_sha1); foreach ($e in Edicoes) { $shaConhecidos += @((Jogo-Da-Edicao $e).iso_sha1) }
+    if ($shaConhecidos -notcontains $h) {
         Msg "AVISO: a ISO não é a cópia testada (SHA-1 $h). Vou conferir o executável do jogo."
     }
     Msg 'extraindo os arquivos do disco para trabalho\disc'
     # 21/11 (reports 1415/1416): ISO de outro jogo que tem port nosso → dizer qual página usar no launcher
     $IRMAOS = @{ 'SCUS97399' = 'God of War'; 'SCUS97481' = 'God of War II'; 'SLES52326' = 'Spawn: Armageddon';
                  'SLUS21168' = 'Castlevania: Curse of Darkness'; 'SLUS20733' = 'Castlevania: Lament of Innocence' }
-    try { Exec $LOG "`"$FERR`" extrai_iso `"$Iso`" `"$T\disc`" --elf `"$($JOGO.elf)`"" }
+    $edAntes = $EDICAO; $tentadas = @{ $EDICAO = 1 }
+    while ($true) {
+    try { Exec $LOG "`"$FERR`" extrai_iso `"$Iso`" `"$T\disc`" --elf `"$($JOGO.elf)`""; break }
     catch {
         $txtLog = Get-Content -LiteralPath $LOG -Raw -ErrorAction SilentlyContinue
         if ($txtLog -match 'a ISO tem ([^\r\n]+)') {
+            # 02/12 (report 1565): a ISO tem o executável de outra edição que o port aceita: segue com ela
+            $outra = $null
+            foreach ($s in ($Matches[1] -split ',\s*')) {
+                $n = ($s.Trim() -replace ';\d+$', '').ToUpperInvariant()
+                foreach ($e in @('') + @(Edicoes)) {
+                    if (-not $tentadas.ContainsKey($e) -and (Jogo-Da-Edicao $e).elf.ToUpperInvariant() -eq $n) { $outra = $e }
+                }
+            }
+            if ($null -ne $outra) {
+                $tentadas[$outra] = 1
+                Usar-Edicao $outra
+                Msg "a ISO é a edição $($JOGO.serial) ($($JOGO.versao)) / disc edition / edición del disco: $($JOGO.serial)"
+                # outra edição: os arquivos dela podem ter o mesmo tamanho dos extraídos antes (o extrai_iso pularia)
+                if ($outra -ne $edAntes -and (Test-Path -LiteralPath (Join-Path $T 'disc'))) { Remove-Item -LiteralPath (Join-Path $T 'disc') -Recurse -Force }
+                continue
+            }
             $meu = ($JOGO.serial -replace '[^A-Za-z0-9]', '').ToUpper()
             foreach ($s in ($Matches[1] -split ',\s*')) {
                 $k = ($s -replace '[^A-Za-z0-9]', '').ToUpper()
@@ -467,6 +516,7 @@ Etapa '2_disco' {
             }
         }
         throw
+    }
     }
     if (-not (Test-Path -LiteralPath $ELF)) {
         # diz de que jogo a ISO é (o SYSTEM.CNF aponta o executável, cujo nome é o serial): ISO do jogo errado é o caso comum
@@ -545,6 +595,8 @@ Etapa '2_disco' {
     # o jogo lê setores direto do disco: o jogar.cmd entrega a ISO ao runtime
     # UTF-8 sem BOM: o jogar.cmd lê com chcp 65001 (um BOM viraria parte do caminho)
     [IO.File]::WriteAllText((Join-Path $T 'iso.txt'), $Iso, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($EDICAO_TXT, $EDICAO, (New-Object Text.UTF8Encoding $false))
+    if ($EDICAO -ne $edGravada) { Tira-Marcas 4 }
 }
 
 # ---------------------------------------------------------------------------- tradução
@@ -582,23 +634,23 @@ Etapa '4_traduzir' {
     New-Item -ItemType Directory -Force $RUNNER | Out-Null
     Copy-Item (Join-Path $PAC 'cmake\CMakeLists.txt') (Join-Path $C 'CMakeLists.txt') -Force
     $elfT = $ELF
-    $rem = Join-Path $R 'jogo\remendos.txt'
+    $rem = Join-Path $JD 'remendos.txt'
     if (Test-Path -LiteralPath $rem) {
         $elfT = Join-Path $T ('traduzir\' + (Split-Path -Leaf $JOGO.elf))
         $n = Remendar-Elf $ELF $elfT $rem
         Anotar $LOG "$n remendos de instrução (jogo\remendos.txt)"
     }
     Msg 'mapa das funções do sistema (HLE)'
-    Exec $LOG "`"$FERR`" mapa_hle_proprio `"$R\jogo`" `"$HLE`" --elf `"$ELF`" --lista `"$PAC\include\ps2xRuntime\ps2_call_list.h`" --fora `"$PAC\ferramentas\hle_fora.txt`""
+    Exec $LOG "`"$FERR`" mapa_hle_proprio `"$JD`" `"$HLE`" --elf `"$ELF`" --lista `"$PAC\include\ps2xRuntime\ps2_call_list.h`" --fora `"$PAC\ferramentas\hle_fora.txt`""
     $g = Join-Path $T 'gerado'
     if (Test-Path -LiteralPath $g) { Remove-Item -LiteralPath $g -Recurse -Force }
     New-Item -ItemType Directory -Force $g | Out-Null
-    $extras = Join-Path $R 'jogo\entradas_extra.txt'
+    $extras = Join-Path $JD 'entradas_extra.txt'
     if (-not (Test-Path -LiteralPath $extras)) { $extras = '-' }
     Msg 'traduzindo o código do jogo (alguns minutos)'
     # fins inflados do CSV do Ghidra corrigidos pelo tamanho (senão uma função engole megabytes de código)
     $csvT = Join-Path $T 'funcoes.csv'
-    Exec $LOG "`"$FERR`" limpa_csv `"$R\jogo\ghidra_funcoes.csv`" `"$csvT`""
+    Exec $LOG "`"$FERR`" limpa_csv `"$JD\ghidra_funcoes.csv`" `"$csvT`""
     Exec $LOG "`"$PAC\bin\otx_tradutor.exe`" `"$elfT`" `"$csvT`" `"$extras`" `"$g`" 400 --hle `"$HLE`""
     Copy-Item (Join-Path $g '*') $RUNNER -Force
     Copy-Item (Join-Path $PAC 'include\abi\*.h') $RUNNER -Force
@@ -607,7 +659,7 @@ Etapa '4_traduzir' {
     $txt = [IO.File]::ReadAllText($jh)
     [IO.File]::WriteAllText($jh, $txt.Replace('#include "otx_abi.h"', "#define OTX_ABI_RUNTIME_ATUAL`n#include `"otx_abi.h`""))
     Msg 'tabela de funções'
-    Exec $LOG "`"$FERR`" tabela_propria `"$RUNNER\otx_jogo_tabela.cpp`" `"$RUNNER\register_functions.cpp`" `"$R\jogo`" --elf `"$ELF`" --hle `"$HLE`""
+    Exec $LOG "`"$FERR`" tabela_propria `"$RUNNER\otx_jogo_tabela.cpp`" `"$RUNNER\register_functions.cpp`" `"$JD`" --elf `"$ELF`" --hle `"$HLE`""
     Remove-Item (Join-Path $RUNNER 'otx_jogo_tabela.cpp') -Force
     Remove-Item -LiteralPath $g -Recurse -Force
     Anotar $LOG "$((Get-ChildItem $RUNNER -File).Count) arquivos em codigo\src\runner"
@@ -624,7 +676,7 @@ Etapa '5_vu1' {
     New-Item -ItemType Directory -Force $vu | Out-Null
     $dv = Join-Path $T 'vu1'
     if (Test-Path -LiteralPath $dv) { Remove-Item -LiteralPath $dv -Recurse -Force }
-    $rec = Join-Path $R 'jogo\vu1_receita.json'
+    $rec = Join-Path $JD 'vu1_receita.json'
     $ok = $false
     if (Test-Path -LiteralPath $rec) {
         try {

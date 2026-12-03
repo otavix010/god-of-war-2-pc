@@ -108,7 +108,8 @@ EOF
 z() { echo "Z:$(echo "$1" | tr / '\\')"; }
 
 # ---------------------------------------------------------------------------- o jogo (jogo/jogo.json)
-JOGO_SH=$(python3 - "$R/jogo/jogo.json" <<'EOF'
+le_jogo() {   # jogo.json → variáveis J_*
+python3 - "$1" <<'EOF'
 import json, shlex, sys
 j = json.load(open(sys.argv[1], encoding='utf-8'))
 def v(n, x): print(f'J_{n}={shlex.quote(str(x))}')
@@ -120,10 +121,35 @@ v('ELF_SHA1', lst(j.get('elf_sha1'), ' ')); v('ISO_SHA1', lst(j.get('iso_sha1'),
 v('VU1_QUENTES', lst(j.get('vu1_quentes'), ','))
 v('AMBIENTE', '\n'.join(f'{k}={x}' for k, x in (j.get('ambiente') or {}).items()))
 v('ELF_ESTENDIDO', json.dumps(j['elf_estendido']) if j.get('elf_estendido') else '')
+v('EDICOES', ' '.join(f'{k}={x}' for k, x in (j.get('edicoes') or {}).items()))
 EOF
-) || { echo "[gerar] ERRO: jogo/jogo.json ilegível"; exit 1; }
+}
+JOGO_SH=$(le_jogo "$R/jogo/jogo.json") || { echo "[gerar] ERRO: jogo/jogo.json ilegível"; exit 1; }
 eval "$JOGO_SH"
 ELF=$T/disc/$J_ELF
+# 02/12 (report 1565): port que aceita mais de uma edição do disco (a mesma regra do gerar.ps1). jogo.json "edicoes":
+# { "<executável>": "<pasta em jogo/>" }; a edição é a do executável que a ISO tem (etapa 2_disco, gravada em
+# trabalho/edicao.txt). Os arquivos da pasta da edição substituem os de jogo/ numa cópia em trabalho/jogo_edicao, que as
+# etapas seguintes usam no lugar de jogo/. Sem "edicoes" (ou com a edição de jogo/), $JD é o próprio jogo/.
+J_BASE_ELF=$J_ELF; EDICOES=$J_EDICOES; JD=$R/jogo; EDICAO=''
+pasta_edicao() { local x; for x in $EDICOES; do [ "${x%%=*}" = "$1" ] && { echo "${x#*=}"; return 0; }; done; return 1; }
+usar_edicao() {
+    local ed=$1 d=$T/jogo_edicao pasta='' js=$R/jogo/jogo.json
+    [ -n "$ed" ] && { pasta=$(pasta_edicao "$ed") || ed=''; }
+    EDICAO=$ed; JD=$R/jogo
+    if [ -n "$ed" ]; then
+        rm -rf "$d"; mkdir -p "$d"
+        find "$R/jogo" -maxdepth 1 -type f -exec cp -f {} "$d/" \;
+        find "$R/jogo/$pasta" -maxdepth 1 -type f -exec cp -f {} "$d/" \;
+        JD=$d; js=$d/jogo.json
+    fi
+    JOGO_SH=$(le_jogo "$js") || falha "$js ilegível"
+    eval "$JOGO_SH"
+    ELF=$T/disc/$J_ELF
+}
+EDICAO_TXT=$T/edicao.txt
+ED_GRAVADA=$(head -1 "$EDICAO_TXT" 2>/dev/null | tr -d '\r')
+[ -n "$EDICOES" ] && usar_edicao "$ED_GRAVADA"
 
 # ---------------------------------------------------------------------------- pré-requisitos
 prerequisitos() {
@@ -371,10 +397,39 @@ disco() {
     [ "$tam" -ge 104857600 ] || falha "a ISO tem só $((tam / 1048576)) MB: arquivo incompleto ou não é a ISO do jogo"
     msg "conferindo a ISO ($((tam / 1073741824)) GB)"
     h=$(sha1_de "$ISO"); echo "SHA-1 da ISO: $h" >> "$LOG"
-    case " $J_ISO_SHA1 " in *" $h "*) ;; *) msg "AVISO: a ISO não é a cópia testada (SHA-1 $h). Vou conferir o executável do jogo." ;; esac
+    local conhecidos="$J_ISO_SHA1" x k s n outra antes=$EDICAO tentadas="|${EDICAO:-@base}|"
+    for x in $EDICOES; do
+        conhecidos="$conhecidos $(python3 -c 'import json,sys; v=json.load(open(sys.argv[1],encoding="utf-8")).get("iso_sha1") or []; print(" ".join([v] if isinstance(v,str) else v))' "$R/jogo/${x#*=}/jogo.json")"
+    done
+    case " $conhecidos " in *" $h "*) ;; *) msg "AVISO: a ISO não é a cópia testada (SHA-1 $h). Vou conferir o executável do jogo." ;; esac
     msg 'extraindo os arquivos do disco para trabalho/disc'
     mkdir -p "$T/disc"
-    ferr extrai_iso "$(z "$ISO")" "$(z "$T/disc")" --elf "$J_ELF"
+    while :; do
+        echo "> extrai_iso --elf $J_ELF" >> "$LOG"
+        if "$WINE" "$PAC/bin/otx_ferramentas.exe" extrai_iso "$(z "$ISO")" "$(z "$T/disc")" --elf "$J_ELF" > "$T/extrai.out" 2>&1; then
+            cat "$T/extrai.out" >> "$LOG"; break
+        fi
+        cat "$T/extrai.out" >> "$LOG"
+        # 02/12 (report 1565): a ISO tem o executável de outra edição que o port aceita: segue com ela
+        outra=-
+        for s in $(grep -a -o 'a ISO tem .*' "$T/extrai.out" | head -1 | tr -d '\r' | sed 's/^a ISO tem //; s/,/ /g'); do
+            n=$(echo "${s%;*}" | tr a-z A-Z)
+            for x in "@base=$J_BASE_ELF" $(for k in $EDICOES; do echo "${k%%=*}=${k%%=*}"; done); do
+                k=${x%%=*}; [ "$(echo "${x#*=}" | tr a-z A-Z)" = "$n" ] || continue
+                case "$tentadas" in *"|$k|"*) ;; *) outra=$k ;; esac
+            done
+        done
+        if [ "$outra" != - ]; then
+            tentadas="$tentadas$outra|"; [ "$outra" = @base ] && outra=''
+            usar_edicao "$outra"
+            msg "a ISO é a edição $J_SERIAL ($J_VERSAO) / disc edition / edición del disco: $J_SERIAL"
+            # outra edição: os arquivos dela podem ter o mesmo tamanho dos extraídos antes (o extrai_iso pularia)
+            [ "$EDICAO" != "$antes" ] && { rm -rf "$T/disc"; mkdir -p "$T/disc"; }
+            continue
+        fi
+        tr -d '\r' < "$T/extrai.out" | grep -av '^\s*$' | tail -12 | sed 's/^/[gerar]   /'
+        falha "otx_ferramentas.exe falhou (veja $LOG)"
+    done
     [ -f "$ELF" ] || falha "o executável $J_ELF não está nessa ISO. Escolha a ISO do $J_NOME, versão $J_VERSAO."
     h=$(sha1_de "$ELF")
     case " $J_ELF_SHA1 " in *" $h "*) ;; *)
@@ -387,6 +442,8 @@ disco() {
         falha "o executável do jogo não é o da versão suportada ($J_SERIAL, $J_VERSAO): outra edição, cópia com patch/tradução ou outra tiragem do disco. / The game executable is not the supported version. / El ejecutable del juego no es la versión admitida. (SHA-1 $h)" ;;
     esac
     printf '%s' "$ISO" > "$ISO_TXT"
+    printf '%s' "$EDICAO" > "$EDICAO_TXT"
+    [ "$EDICAO" = "$ED_GRAVADA" ] || tira_marcas 4_
 }
 etapa 2_disco disco
 
@@ -475,7 +532,7 @@ traduzir() {
     mkdir -p "$C"; rm -rf "$RUNNER"; mkdir -p "$RUNNER"
     cp "$PAC/cmake/CMakeLists.txt" "$C/CMakeLists.txt"
     elf_estendido   # o do disco ou o estendido (código descomprimido)
-    local elfT=$ELF_BASE rem=$R/jogo/remendos.txt g=$T/gerado extras=$R/jogo/entradas_extra.txt
+    local elfT=$ELF_BASE rem=$JD/remendos.txt g=$T/gerado extras=$JD/entradas_extra.txt
     if [ -f "$rem" ]; then
         # remendos.txt do jogo ("<endereço hex> <instrução hex>  # comentário"): instruções trocadas só no código traduzido,
         # numa cópia do executável (o do disco fica como está)
@@ -500,11 +557,11 @@ print(f'{n} remendos de instrução (jogo/remendos.txt)')
 EOF
     fi
     msg 'mapa das funções do sistema (HLE)'
-    ferr mapa_hle_proprio "$(z "$R/jogo")" "$(z "$HLE")" --elf "$(z "$ELF_BASE")" --lista "$(z "$PAC/include/ps2xRuntime/ps2_call_list.h")" --fora "$(z "$PAC/ferramentas/hle_fora.txt")"
+    ferr mapa_hle_proprio "$(z "$JD")" "$(z "$HLE")" --elf "$(z "$ELF_BASE")" --lista "$(z "$PAC/include/ps2xRuntime/ps2_call_list.h")" --fora "$(z "$PAC/ferramentas/hle_fora.txt")"
     rm -rf "$g"; mkdir -p "$g"
     [ -f "$extras" ] && extras=$(z "$extras") || extras=-
     msg 'traduzindo o código do jogo (alguns minutos)'
-    ferr limpa_csv "$(z "$R/jogo/ghidra_funcoes.csv")" "$(z "$T/funcoes.csv")"
+    ferr limpa_csv "$(z "$JD/ghidra_funcoes.csv")" "$(z "$T/funcoes.csv")"
     ex "$WINE" "$PAC/bin/otx_tradutor.exe" "$(z "$elfT")" "$(z "$T/funcoes.csv")" "$extras" "$(z "$g")" 400 --hle "$(z "$HLE")"
     cp -r "$g"/. "$RUNNER"/
     cp "$PAC"/include/abi/*.h "$RUNNER"/
@@ -515,7 +572,7 @@ p = sys.argv[1]; t = open(p, 'rb').read()
 open(p, 'wb').write(t.replace(b'#include "otx_abi.h"', b'#define OTX_ABI_RUNTIME_ATUAL\n#include "otx_abi.h"'))
 EOF
     msg 'tabela de funções'
-    ferr tabela_propria "$(z "$RUNNER/otx_jogo_tabela.cpp")" "$(z "$RUNNER/register_functions.cpp")" "$(z "$R/jogo")" --elf "$(z "$ELF_BASE")" --hle "$(z "$HLE")"
+    ferr tabela_propria "$(z "$RUNNER/otx_jogo_tabela.cpp")" "$(z "$RUNNER/register_functions.cpp")" "$(z "$JD")" --elf "$(z "$ELF_BASE")" --hle "$(z "$HLE")"
     rm -f "$RUNNER/otx_jogo_tabela.cpp"; rm -rf "$g"
     echo "$(ls "$RUNNER" | wc -l) arquivos em codigo/src/runner" >> "$LOG"
 }
@@ -525,7 +582,7 @@ etapa 4_traduzir traduzir
 # Os microprogramas do VU1 ficam dentro do executável do jogo; a receita (jogo/vu1_receita.json) diz onde. Sem receita
 # ou se algo falhar, o VU1 fica no interpretador: o jogo roda igual, só que bem mais devagar.
 vu1() {
-    local vu=$C/src/vu dv=$T/vu1 rec=$R/jogo/vu1_receita.json ok=0
+    local vu=$C/src/vu dv=$T/vu1 rec=$JD/vu1_receita.json ok=0
     rm -rf "$vu" "$dv"; mkdir -p "$vu"
     if [ -f "$rec" ]; then
         elf_estendido   # o microcódigo pode estar no código descomprimido (Tekken 5)

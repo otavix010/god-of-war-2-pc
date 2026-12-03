@@ -12,6 +12,9 @@
         "e6a62a0f3e781c29513f563f4625b9b3a9103c56"
     ],
     "versao": "americana, SCUS-97481",
+    "edicoes": {
+        "SCES_542.06": "edicoes/SCES-54206"
+    },
     "ambiente": {
         "PS2X_VU1_NATIVO": "1",
         "PS2X_GS_THREAD": "1",

@@ -1,0 +1,33 @@
+{
+    "nome": "God of War II",
+    "serial": "SCES-54206",
+    "elf": "SCES_542.06",
+    "cd_root": "",
+    "exe": "god-of-war-2.exe",
+    "icone_capa": "https://thumbnails.libretro.com/Sony%20-%20PlayStation%202/Named_Boxarts/God%20of%20War%20II%20%28Europe%2C%20Australia%29.png",
+    "iso_sha1": [
+        "26d7bdfb655420cda13a74a6138e3201c7cac536"
+    ],
+    "elf_sha1": [
+        "bd3d55c10c12d7b93f62ae456297d12d58ce7f79"
+    ],
+    "versao": "europeia, SCES-54206",
+    "ambiente": {
+        "PS2X_VU1_NATIVO": "1",
+        "PS2X_GS_THREAD": "1",
+        "PS2X_MTVU": "1",
+        "PS2X_GS_FILA": "65536",
+        "PS2X_MTVU_FILA": "2048",
+        "PS2X_GS_THREADS": "4",
+        "PS2X_GS_GIRO": "0",
+        "PS2X_ASPECTO_ENDS": "363210,32ED38,32ED00",
+        "PS2X_RELOGIO_REAL": "1",
+        "PS2X_MPEG_CALLBACK_SINCRONO": "1",
+        "PS2X_MPEG_IPU_FONTE": "0",
+        "PS2X_GS_INTC_ATRASO_US": "500",
+        "PS2X_POKE_30": "2D7A48=25",
+        "PS2X_MC_SIO2": "1",
+        "PS2X_ESTADOS": "1"
+    },
+    "vu1_quentes": "todos"
+}
