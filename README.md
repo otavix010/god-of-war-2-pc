@@ -1,6 +1,6 @@
 <h1 align="center">God of War II — port nativo para PC</h1>
 
-<p align="center"><i>God of War II (PS2, NTSC-U SCUS-97481): port nativo para PC por recompilação estática (PS2Recomp). Gera a partir da sua ISO. Beta.</i></p>
+<p align="center"><i>God of War II (PS2, NTSC-U SCUS-97481 ou PAL SCES-54206): port nativo para PC por recompilação estática (PS2Recomp). Gera a partir da sua ISO. Beta.</i></p>
 
 <p align="center">
   <a href="https://github.com/otavix010/god-of-war-2-pc/commits/main"><img alt="Última atualização" src="https://img.shields.io/github/last-commit/otavix010/god-of-war-2-pc?label=%C3%BAltima%20atualiza%C3%A7%C3%A3o"></a>
@@ -22,7 +22,7 @@
   <a href="#english-summary">English</a>
 </p>
 
-> **Projeto de fãs, sem fins lucrativos.** *God of War II* e *God of War* são marcas da Sony Interactive Entertainment; o jogo foi desenvolvido pelo Santa Monica Studio. Este projeto não tem relação com a Sony Interactive Entertainment. Este repositório **não contém o jogo**: você precisa da **sua própria cópia** do DVD (a versão americana, **SCUS-97481**).
+> **Projeto de fãs, sem fins lucrativos.** *God of War II* e *God of War* são marcas da Sony Interactive Entertainment; o jogo foi desenvolvido pelo Santa Monica Studio. Este projeto não tem relação com a Sony Interactive Entertainment. Este repositório **não contém o jogo**: você precisa da **sua própria cópia** do DVD (a versão americana, **SCUS-97481**, ou a europeia, **SCES-54206**).
 
 > [!IMPORTANT]
 > **Para jogar, baixe o [Otavix Launcher](https://github.com/otavix010/otavix-launcher/releases/latest).** Ele baixa este port, pede a sua ISO, gera o jogo no seu PC e o mantém atualizado. Para relatar um problema ou pedir algo, use **"Reportar problema"** na página do jogo no launcher: o relatório já vai com o log e as configurações, e é por ele que as correções saem mais rápido.
@@ -87,7 +87,7 @@ Um aviso curto na tela confirma ("Estado salvo no espaço 3"). Não dá para sal
 ## Requisitos
 
 - **Windows 10/11 64 bits**, com o **Visual Studio 2022 Build Tools** (C++ e CMake; o comando está em [Como gerar](#como-gerar)). O launcher confere isso para você.
-- A **sua ISO** do *God of War II*, na versão americana (NTSC-U) (**SCUS-97481**). O gerador confere o executável e, se não bater, diz se é outra edição (outra região ou versão) ou o mesmo disco com o executável modificado.
+- A **sua ISO** do *God of War II*, na versão americana (NTSC-U) (**SCUS-97481**) ou europeia (PAL) (**SCES-54206**, com espanhol, francês, alemão, italiano e russo). O gerador confere o executável e, se não bater, diz se é outra edição (outra região ou versão) ou o mesmo disco com o executável modificado.
 - **Memória:** o gerador usa uns 3 GB de RAM por compilação em paralelo e escolhe o paralelismo pela memória livre; com pouca RAM funciona, só demora mais.
 - **Disco:** alguns GB livres para os arquivos do disco, o código traduzido e a compilação (um jogo desta família usa uns 5 GB; o seu pode variar com o tamanho do disco).
 - **AVX2 não é obrigatório**: o gerador detecta a CPU e usa as bibliotecas AVX2 ou SSE4.
@@ -123,7 +123,7 @@ Com 4 núcleos ou menos no 1x a diferença entre rodadas chega a 14 FPS: depende
 - Em alguns PCs o vídeo de abertura pode travar de vez em quando (feche e abra de novo).
 - Uma faixa verde fina aparece nas últimas linhas da imagem em algumas telas.
 - Em notebook de 4 núcleos, use o modo 30 FPS (veja Opções).
-- Esta é a **versão americana (NTSC-U)** apenas (SCUS-97481); outras regiões e versões são recusadas pelo gerador, com o motivo.
+- Valem a **versão americana (NTSC-U)** (SCUS-97481) e a **europeia (PAL)** (SCES-54206, com espanhol, francês, alemão, italiano e russo); o gerador reconhece sozinho qual é. Outras regiões e versões são recusadas pelo gerador, com o motivo.
 
 ## Como gerar
 
@@ -133,7 +133,7 @@ O [Otavix Launcher](https://github.com/otavix010/otavix-launcher/releases/latest
 
 ### À mão
 
-**1. O que você precisa ter:** a sua cópia do *God of War II* **americano** (SCUS-97481, "God of War II (USA)") como imagem **.iso** do DVD. O gerador confere o executável do jogo pelo hash: outras versões não servem, porque o mapa de funções é o da americana.
+**1. O que você precisa ter:** a sua cópia do *God of War II* **americano** (SCUS-97481, "God of War II (USA)") ou **europeu** (SCES-54206, "God of War II (Europe, Australia)") como imagem **.iso** do DVD. O gerador confere o executável do jogo pelo hash: outras versões não servem, porque o mapa de funções é o dessas duas.
 
 **2. Instale as ferramentas (uma vez só)**, num terminal:
 ```
@@ -159,7 +159,7 @@ Depois de atualizar o port, `gerar.cmd -RefazerDe 3` baixa o motor novo, retradu
 
 **Roda no Linux ou no SteamOS?** Ainda não: só o port de *God of War: Ascension* tem versão Linux (beta). Este roda no Windows.
 
-**O gerador disse "executável modificado" ou "edição diferente". E agora?** "Edição diferente" é outra região ou versão do disco; "executável modificado" é o mesmo disco com um executável alterado (patch, tradução, hack ou outra tiragem). Use uma cópia original sem modificações (SCUS-97481).
+**O gerador disse "executável modificado" ou "edição diferente". E agora?** "Edição diferente" é outra região ou versão do disco; "executável modificado" é o mesmo disco com um executável alterado (patch, tradução, hack ou outra tiragem). Use uma cópia original sem modificações (SCUS-97481 ou SCES-54206).
 
 **Saiu uma atualização do port. O que faço?** Atualize pelo launcher e gere de novo (`gerar.cmd -RefazerDe 3` à mão): ele baixa o motor novo, retraduz e recompila sem extrair o disco de novo.
 
@@ -187,7 +187,7 @@ A **native PC port** of *God of War II* (PlayStation 2, 2007) made by **static r
 
 **Platforms:** Windows 10/11 only for now (Linux is not supported yet; only the *God of War: Ascension* port has a Linux beta). Performance: measured on two PCs (Ryzen 7 9800X3D + RTX 5080, and Core i5-11400F + RX 9060 XT), see the table above; the laptop is not measured yet. **Easiest: the [Otavix Launcher](https://github.com/otavix010/otavix-launcher/releases/latest).** Per CPU core count (9800X3D limited by affinity): 1x holds 60 FPS with 6+ cores and ~45–60 with 4 or fewer, depending on the scene; 4x runs 52–56 with 8 cores and above 40 even with 2.
 
-**Bring your own game**: no game code or data here, only the function map (addresses), translation settings and the VU1 "recipe" (offsets and sizes in your executable). You need the **US** release (SCUS-97481, Redump "God of War II (USA)") as an **.iso**. Install Visual Studio 2022 Build Tools with C++, CMake and Clang (commands above), download this repository to a path without spaces with about 15 GB free, double-click **`gerar.cmd`** (it checks your ISO, extracts the disc files, downloads the prebuilt engine package (no Git needed), translates the game code on your PC and builds it, in 5 to 30 minutes; 16 GB of RAM needed), then play with **`jogar.cmd`**.
+**Bring your own game**: no game code or data here, only the function map (addresses), translation settings and the VU1 "recipe" (offsets and sizes in your executable). You need the **US** release (SCUS-97481, Redump "God of War II (USA)") or the **European** one (SCES-54206, Redump "God of War II (Europe, Australia)", with Spanish, French, German, Italian and Russian) as an **.iso**. Install Visual Studio 2022 Build Tools with C++, CMake and Clang (commands above), download this repository to a path without spaces with about 15 GB free, double-click **`gerar.cmd`** (it checks your ISO, extracts the disc files, downloads the prebuilt engine package (no Git needed), translates the game code on your PC and builds it, in 5 to 30 minutes; 16 GB of RAM needed), then play with **`jogar.cmd`**.
 
 License: our scripts are MIT; the engine package is not covered by it, and its third-party notices are in its `TERCEIROS.txt`. *God of War II* and *God of War* are trademarks of Sony Interactive Entertainment; this is a non-commercial fan project, not affiliated with or endorsed by Sony Interactive Entertainment or Santa Monica Studio.
 
