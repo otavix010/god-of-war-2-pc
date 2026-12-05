@@ -3,6 +3,14 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 05/12/2026 · 0.1.29
+### pt
+- **Motor PS2 0.1.39:** corrige um erro do motor nas contas de vetor (VU0) feitas fora da linha principal do jogo: o registrador vf0, que deve valer sempre (0, 0, 0, 1), começava zerado nelas. No Medal of Honor: European Assault isso travava o jogo; a correção vale para todos os ports.
+### en
+- **PS2 engine 0.1.39:** fixes an engine bug in vector math (VU0) done outside the game's main thread: the vf0 register, which must always be (0, 0, 0, 1), started zeroed there. In Medal of Honor: European Assault this froze the game; the fix applies to every port.
+### es
+- **Motor PS2 0.1.39:** corrige un error del motor en los cálculos de vectores (VU0) hechos fuera del hilo principal del juego: el registro vf0, que siempre debe valer (0, 0, 0, 1), empezaba en cero allí. En Medal of Honor: European Assault esto congelaba el juego; la corrección vale para todos los ports.
+
 ## 02/12/2026 · 0.1.28
 ### pt
 - **Versão europeia (PAL, SCES-54206):** o gerador aceita agora também o disco europeu ("God of War II (Europe, Australia)"), com a tela de idioma do próprio jogo: inglês, francês, alemão, italiano, russo e espanhol. Ele reconhece sozinho a edição pela ISO e usa os arquivos dela (`jogo/edicoes/SCES-54206`). Quem já gerou com a versão americana e escolhe a europeia (ou o contrário) tem a tradução e a compilação refeitas automaticamente. A versão americana não muda. Vale também no Linux (`scripts/linux/gerar.sh`).
