@@ -803,6 +803,23 @@ Etapa '6_compilar' {
         if ((Test-Path -LiteralPath $icoCapa) -and (Get-Item -LiteralPath $icoCapa).Length -gt 1000) { $ico = ($icoCapa -replace '\\', '/') }
     }
     if (Test-Path -LiteralPath $ico) { $cfg += " `"-DOTX_ICONE=$ico`"" }
+    # 06/12: com o Visual Studio em português (e outros idiomas com acento) o cl escreve o "Observação: incluindo arquivo:"
+    # na página de código do console e o CMake guarda o prefixo em UTF-8: o ninja não reconhece as linhas e fica sem as
+    # dependências dos .cpp do jogo (incluídos nos lotes unity). Código retraduzido com o mesmo motor não recompilava e o
+    # executável saía com o código velho. O tradutor reescreve todos os arquivos: se algum é mais novo que o executável,
+    # apaga os objetos do jogo e compila de novo.
+    $exeVelho = Join-Path $BJ 'ps2xRuntime\ps2EntryRunner.exe'
+    if (Test-Path -LiteralPath $exeVelho) {
+        $tExe = (Get-Item -LiteralPath $exeVelho).LastWriteTimeUtc
+        $maisNovo = Get-ChildItem -LiteralPath (Join-Path $C 'src') -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTimeUtc -gt $tExe } | Select-Object -First 1
+        $dirObj = Join-Path $BJ 'CMakeFiles\ps2EntryRunner.dir'
+        if ($maisNovo -and (Test-Path -LiteralPath $dirObj)) {
+            Anotar $LOG "código traduzido mais novo que o executável ($($maisNovo.Name)): apagando os objetos do jogo para compilar de novo"
+            Get-ChildItem -LiteralPath $dirObj -Recurse -File -Include *.obj, *.pch -ErrorAction SilentlyContinue |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+    }
     $nf = Corrigir-Datas
     if ($nf -gt 0) { Msg "$nf arquivo(s) com data no futuro (relógio do Windows ou fuso do zip): data corrigida para agora" }
     # 22/11 (report 1451): pasta do port copiada de outro lugar depois de compilar: o cache do CMake guarda a pasta antiga
