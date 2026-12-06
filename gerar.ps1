@@ -127,6 +127,62 @@ function Exec([string]$log, [string]$linha) {
         throw "falhou (código $LASTEXITCODE): $linha`r`nlog completo: $log"
     }
 }
+# compilação longa (report 1588): o ninja só escreve uma linha quando um arquivo termina, e os pedaços grandes do
+# código traduzido levam de 5 a 30 min cada. A saída vai para um arquivo à parte e é copiada para o log da etapa;
+# a cada minuto sem linha nova entra "ainda compilando" com o tempo e os passos prontos (é a linha que o launcher mostra)
+function Copiar-Saida([string]$de, [string]$log, [long]$pos, [switch]$Tudo) {
+    if (-not (Test-Path -LiteralPath $de)) { return $pos }
+    try {
+        $fs = New-Object IO.FileStream($de, 'Open', 'Read', 'ReadWrite')
+        try {
+            if ($fs.Length -le $pos) { return $pos }
+            $null = $fs.Seek($pos, 'Begin'); $buf = New-Object byte[] ([int]($fs.Length - $pos))
+            $n = $fs.Read($buf, 0, $buf.Length)
+        } finally { $fs.Dispose() }
+    } catch { return $pos }
+    if (-not $Tudo) { $n = [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 }
+    if ($n -le 0) { return $pos }
+    $txt = [Text.Encoding]::Default.GetString($buf, 0, $n)
+    $m = [regex]::Matches($txt, '\[(\d+)/(\d+)\]')
+    if ($m.Count) { $script:PassoNinja = $m[$m.Count - 1].Value }
+    for ($i = 0; ; $i++) {
+        try {
+            $fl = New-Object IO.FileStream($log, 'Append', 'Write', 'ReadWrite')
+            try { $fl.Write($buf, 0, $n) } finally { $fl.Dispose() }
+            break
+        } catch [IO.IOException] { if ($i -ge 50) { throw }; Start-Sleep -Milliseconds 100 }
+    }
+    return $pos + $n
+}
+function ExecPulso([string]$log, [string]$linha) {
+    Anotar $log "`r`n> $linha"
+    $saida = "$log.saida"
+    Remove-Item -LiteralPath $saida -Force -ErrorAction SilentlyContinue
+    $si = New-Object Diagnostics.ProcessStartInfo
+    $si.FileName = $env:ComSpec
+    $si.Arguments = "/d /c $linha > `"$saida`" 2>&1"
+    $si.UseShellExecute = $false; $si.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($si)
+    $t0 = Get-Date; $ultima = $t0; $aviso = $t0; $pos = [long]0; $script:PassoNinja = ''
+    while (-not $p.WaitForExit(5000)) {
+        $novo = Copiar-Saida $saida $log $pos
+        if ($novo -gt $pos) { $pos = $novo; $ultima = Get-Date; continue }
+        if (((Get-Date) - $ultima).TotalSeconds -ge 60) {
+            $min = [int][math]::Floor(((Get-Date) - $t0).TotalMinutes)
+            $pr = if ($script:PassoNinja) { "; $($script:PassoNinja) prontos" } else { '' }
+            Anotar $log "ainda compilando ($min min$pr) / still compiling / todavía compilando"
+            if (((Get-Date) - $aviso).TotalMinutes -ge 5) { Msg "ainda compilando ($min min$pr)"; $aviso = Get-Date }
+            $ultima = Get-Date
+        }
+    }
+    $p.WaitForExit()
+    $null = Copiar-Saida $saida $log $pos -Tudo
+    Remove-Item -LiteralPath $saida -Force -ErrorAction SilentlyContinue
+    if ($p.ExitCode -ne 0) {
+        Write-Host (Get-Content $log -Tail 25 | Out-String) -ForegroundColor DarkGray
+        throw "falhou (código $($p.ExitCode)): $linha`r`nlog completo: $log"
+    }
+}
 function Etapa([string]$nome, [scriptblock]$corpo) {
     $marca = Join-Path $OUT "$nome.ok"
     if ((Test-Path $marca) -and -not $Refazer) { Msg "${nome}: já feita (pulando)"; return }
@@ -777,7 +833,7 @@ Etapa '6_compilar' {
     }
     Exec $LOG (ComVS "cmake -S `"$C`" -B `"$BJ`" -G Ninja $cfg")
     $l0 = (Get-Item -LiteralPath $LOG).Length
-    try { Exec $LOG (ComVS "cmake --build `"$BJ`" --target ps2EntryRunner --parallel $Jobs") }
+    try { ExecPulso $LOG (ComVS "cmake --build `"$BJ`" --target ps2EntryRunner --parallel $Jobs") }
     catch {
         if (-not (Novo-No-Log $l0 'still dirty after')) { throw }
         # o laço do ninja mesmo assim (relógio muito atrasado, ou data no futuro fora da pasta do jogo, como os arquivos do
@@ -786,7 +842,7 @@ Etapa '6_compilar' {
         $null = Corrigir-Datas
         Exec $LOG (ComVS "cmake -S `"$C`" -B `"$BJ`" -G Ninja $cfg -DCMAKE_SUPPRESS_REGENERATION=ON")
         $l1 = (Get-Item -LiteralPath $LOG).Length
-        try { Exec $LOG (ComVS "cmake --build `"$BJ`" --target ps2EntryRunner --parallel $Jobs") }
+        try { ExecPulso $LOG (ComVS "cmake --build `"$BJ`" --target ps2EntryRunner --parallel $Jobs") }
         catch {
             if (-not (Novo-No-Log $l1 'still dirty after')) { throw }
             throw ("a compilação ficou presa reconfigurando (ninja: build.ninja still dirty).`r`n" +
