@@ -260,7 +260,7 @@ achar_wine() {
 # o wine achado é de um Proton (tem o script proton três pastas acima)
 wine_do_proton() { [ -x "$(dirname "$(dirname "$(dirname "$1")")")/proton" ]; }
 WINE=$(achar_wine)
-[ -n "$WINE" ] || falha 'nenhum Proton achado: na Steam, instale o "Proton Experimental" ou o GE-Proton (ou defina OTX_WINE com o caminho de um wine)'
+[ -n "$WINE" ] || falha 'nenhum Proton achado: instale o GE-Proton (testado: GE-Proton 11; outros Proton podem funcionar, mas não foram testados) ou defina OTX_WINE com o caminho de um wine'
 export WINEDEBUG=-all WINEPREFIX=${OTX_WINEPREFIX:-$R/out/wineprefix}
 mkdir -p "$WINEPREFIX"
 msg "wine: $WINE"
@@ -638,7 +638,7 @@ etapa 6_compilar compilar
 jogar() {
     [ -f "$BJ/ps2xRuntime/ps2EntryRunner.exe" ] || falha 'o executável não foi gerado (rode com --de 6_compilar)'
     if [ -z "${OTX_WINE:-}" ] && ! wine_do_proton "$WINE"; then
-        falha "o jogo roda pelo Proton e só achei o wine do sistema ($WINE). Instale na Steam o \"Proton Experimental\" ou o GE-Proton, abra a Steam uma vez e gere de novo (ou aponte OTX_WINE para um wine)."
+        falha "o jogo roda pelo Proton e só achei o wine do sistema ($WINE). Instale o GE-Proton (testado: GE-Proton 11), abra a Steam uma vez e gere de novo (ou aponte OTX_WINE para um wine)."
     fi
     cp "$BJ/ps2xRuntime/ps2EntryRunner.exe" "$BIN/$J_EXE"
     cp "$BJ"/ps2xRuntime/*.dll "$BIN"/ 2>/dev/null
