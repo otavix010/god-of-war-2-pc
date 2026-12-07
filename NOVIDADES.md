@@ -3,6 +3,14 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 07/12/2026 · 0.1.33
+### pt
+- **Motor PS2 0.1.42:** o motor ganha um ajuste do relógio que garante ao jogo uma parte mínima de cada quadro quando o PC não dá conta; ele corrigiu o Ghost Rider, que podia ficar parado na tela de carregamento. Neste jogo o ajuste fica desligado; nos testes (Windows e Linux), ele segue igual.
+### en
+- **PS2 engine 0.1.42:** the engine gains a clock setting that guarantees the game a minimum share of each frame when the PC cannot keep up; it fixed Ghost Rider, which could stay stuck on the loading screen. In this game the setting stays off; in testing (Windows and Linux), it behaves the same.
+### es
+- **Motor PS2 0.1.42:** el motor gana un ajuste del reloj que le garantiza al juego una parte mínima de cada cuadro cuando el PC no da abasto; corrigió Ghost Rider, que podía quedarse detenido en la pantalla de carga. En este juego el ajuste queda desactivado; en las pruebas (Windows y Linux), sigue igual.
+
 ## 06/12/2026 · 0.1.32
 ### pt
 - **Motor PS2 0.1.41:** o motor ganha funções novas usadas pelo Dirge of Cerberus (módulos carregados pelo próprio IOP, o modo MFIFO do DMA e a leitura de imagens do GS pela VIF1) e passa a gravar o registrador de erros da VIF1. Nos testes, este jogo segue igual.
