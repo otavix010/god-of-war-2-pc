@@ -154,6 +154,46 @@ function Copiar-Saida([string]$de, [string]$log, [long]$pos, [switch]$Tudo) {
     }
     return $pos + $n
 }
+# reports 1588/1656: "ainda compilando" sem passo novo por muito tempo não diz se o compilador está trabalhando, parado
+# ou sem memória. Soma CPU (100% = um núcleo, desde o último aviso) e memória dos compiladores que descendem do
+# comando, mais a RAM livre do PC. Sem WMI (Wine/Proton) ou com qualquer erro, devolve '' e o aviso sai como antes.
+function Info-Compilador([int]$raiz) {
+    try {
+        $todos = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, KernelModeTime, UserModeTime, WorkingSetSize -ErrorAction Stop)
+        $filhos = @{}
+        foreach ($q in $todos) {
+            $k = [int]$q.ParentProcessId
+            if (-not $filhos.ContainsKey($k)) { $filhos[$k] = New-Object Collections.ArrayList }
+            [void]$filhos[$k].Add($q)
+        }
+        $agora = Get-Date
+        $seg = if ($script:CompT) { ($agora - $script:CompT).TotalSeconds } else { 0 }
+        $antes = if ($script:CompCpu) { $script:CompCpu } else { @{} }
+        $novo = @{}; $delta = [double]0; $mem = [double]0; $n = 0
+        $fila = New-Object Collections.Queue; $fila.Enqueue($raiz); $vistos = @{}
+        while ($fila.Count) {
+            $id = [int]$fila.Dequeue()
+            if ($vistos.ContainsKey($id)) { continue }
+            $vistos[$id] = $true
+            if (-not $filhos.ContainsKey($id)) { continue }
+            foreach ($q in $filhos[$id]) {
+                $fila.Enqueue([int]$q.ProcessId)
+                if ($q.Name -notin 'cl.exe', 'link.exe', 'clang-cl.exe', 'clang.exe', 'lld-link.exe') { continue }
+                $n++
+                $c = ([double]$q.KernelModeTime + [double]$q.UserModeTime) / 1e7
+                $novo[[int]$q.ProcessId] = $c
+                $delta += if ($antes.ContainsKey([int]$q.ProcessId)) { $c - $antes[[int]$q.ProcessId] } else { $c }
+                $mem += [double]$q.WorkingSetSize
+            }
+        }
+        $script:CompCpu = $novo; $script:CompT = $agora
+        $txt = if (-not $n) { '; compilador: nenhum rodando' }
+               elseif ($seg -gt 0) { '; compilador: CPU {0:N0}%, {1:N1} GB' -f [math]::Max(0, 100 * $delta / $seg), ($mem / 1GB) }
+               else { '; compilador: {0:N1} GB' -f ($mem / 1GB) }
+        try { $txt += '; RAM livre {0:N1} GB' -f ((Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory / 1MB) } catch {}
+        return $txt
+    } catch { return '' }
+}
 function ExecPulso([string]$log, [string]$linha) {
     Anotar $log "`r`n> $linha"
     $saida = "$log.saida"
@@ -164,12 +204,14 @@ function ExecPulso([string]$log, [string]$linha) {
     $si.UseShellExecute = $false; $si.CreateNoWindow = $true
     $p = [Diagnostics.Process]::Start($si)
     $t0 = Get-Date; $ultima = $t0; $aviso = $t0; $pos = [long]0; $script:PassoNinja = ''
+    $script:CompCpu = @{}; $script:CompT = $null; $null = Info-Compilador $p.Id
     while (-not $p.WaitForExit(5000)) {
         $novo = Copiar-Saida $saida $log $pos
         if ($novo -gt $pos) { $pos = $novo; $ultima = Get-Date; continue }
         if (((Get-Date) - $ultima).TotalSeconds -ge 60) {
             $min = [int][math]::Floor(((Get-Date) - $t0).TotalMinutes)
             $pr = if ($script:PassoNinja) { "; $($script:PassoNinja) prontos" } else { '' }
+            $pr += Info-Compilador $p.Id
             Anotar $log "ainda compilando ($min min$pr) / still compiling / todavía compilando"
             if (((Get-Date) - $aviso).TotalMinutes -ge 5) { Msg "ainda compilando ($min min$pr)"; $aviso = Get-Date }
             $ultima = Get-Date
