@@ -3,6 +3,26 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 22/12/2026 · 0.1.37
+### pt
+- **Windows:** a versão europeia (SCES-54206) agora abre pelo Otavix Launcher (a partir da versão 1.0.147 do launcher).
+- **Gerador:** nas compilações longas, o aviso "ainda compilando" passa a mostrar o uso de processador e de memória do compilador e a memória livre do PC (no Windows).
+- **Gerador:** ao escolher uma ISO que não tem o jogo (como o disco bônus), a mensagem agora explica o que houve e qual disco usar.
+- **Gerador:** se o executável do jogo sumir da pasta do disco extraído, o gerador percebe e extrai o disco de novo.
+- **Linux:** as ferramentas de compilação que não estiverem mais na pasta pessoal são refeitas na mesma tentativa.
+### en
+- **Windows:** the European version (SCES-54206) now opens from the Otavix Launcher (launcher version 1.0.147 or later).
+- **Generator:** during long compilations, the "still compiling" notice now shows the compiler's processor and memory use and the PC's free memory (on Windows).
+- **Generator:** when the chosen ISO does not contain the game (such as the bonus disc), the message now explains what happened and which disc to use.
+- **Generator:** if the game's executable goes missing from the extracted disc folder, the generator notices and extracts the disc again.
+- **Linux:** build tools no longer present in the home folder are set up again in the same attempt.
+### es
+- **Windows:** la versión europea (SCES-54206) ahora se abre desde el Otavix Launcher (a partir de la versión 1.0.147 del launcher).
+- **Generador:** en las compilaciones largas, el aviso "todavía compilando" ahora muestra el uso de procesador y de memoria del compilador y la memoria libre del PC (en Windows).
+- **Generador:** al elegir una ISO que no contiene el juego (como el disco extra), el mensaje ahora explica qué pasó y qué disco usar.
+- **Generador:** si el ejecutable del juego desaparece de la carpeta del disco extraído, el generador lo detecta y extrae el disco de nuevo.
+- **Linux:** las herramientas de compilación que ya no estén en la carpeta personal se vuelven a preparar en el mismo intento.
+
 ## 13/12/2026 · 0.1.36
 ### pt
 - **Motor PS2 0.1.46:** o relógio dos temporizadores do console deixa de perder tiques quando o PC compensa um atraso, e o gerador de números aleatórios do processador vetorial (VU0) passa a ser um só para o jogo todo, como no console (antes cada thread tinha o seu). Neste jogo, nos testes (Windows e Linux), salvar e carregar seguem funcionando e o jogo segue igual.
