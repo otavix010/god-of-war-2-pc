@@ -64,6 +64,8 @@ function Tira-Marcas([int]$de) {
     Get-ChildItem $OUT -Filter '*.ok' | Where-Object { $_.Name -match '^\d+_' -and [int]($_.Name.Split('_')[0]) -ge $de } | Remove-Item -Force
 }
 if ($RefazerDe -gt 0) { Tira-Marcas $RefazerDe }
+# report 1671: -Refazer também tira as marcas antes: uma geração recusada no meio não pode deixar a antiga como pronta
+if ($Refazer) { Tira-Marcas 1 }
 # 02/12 (report 1565): port que aceita mais de uma edição do disco. jogo.json "edicoes": { "<executável>": "<pasta em jogo\>" };
 # a edição é a do executável que a ISO tem (etapa 2_disco, gravada em trabalho\edicao.txt). Os arquivos da pasta da edição
 # (jogo.json dela, lista de funções, receita do VU1...) substituem os de jogo\ numa cópia em trabalho\jogo_edicao, que as
@@ -349,6 +351,12 @@ function Escolher-Iso([string]$texto) {
 $ELF = Join-Path $T ('disc\' + $JOGO.elf)
 # a extração (etapa 2) usa o otx_ferramentas.exe, que vem no motor: o motor (etapa 3) é baixado antes dela. A ISO é
 # escolhida já aqui, antes do download (ninguém espera o motor baixar para ver a janela da ISO).
+# report 1671: disco marcado como extraído, mas sem o executável do jogo (pasta apagada, antivírus): extrai de novo, e o
+# port deixa de constar como pronto até terminar
+if ((Test-Path -LiteralPath (Join-Path $OUT '2_disco.ok')) -and -not (Test-Path -LiteralPath $ELF)) {
+    Msg "faltam os arquivos do disco ($($JOGO.elf)): extraindo de novo / disc files are missing: extracting again / faltan los archivos del disco: extrayendo de nuevo"
+    foreach ($m in '2_disco.ok', '7_jogar.ok') { Remove-Item -LiteralPath (Join-Path $OUT $m) -Force -ErrorAction SilentlyContinue }
+}
 if (-not $Iso -and ($Refazer -or -not (Test-Path (Join-Path $OUT '2_disco.ok')))) {
     $Iso = Escolher-Iso "Escolha a ISO do $($JOGO.nome) ($($JOGO.versao))"
     if (-not $Iso) { throw 'sem a ISO do jogo' }
@@ -585,6 +593,12 @@ Etapa '2_disco' {
     try { Exec $LOG "`"$FERR`" extrai_iso `"$Iso`" `"$T\disc`" --elf `"$($JOGO.elf)`""; break }
     catch {
         $txtLog = Get-Content -LiteralPath $LOG -Raw -ErrorAction SilentlyContinue
+        # report 1664: imagem de PS2 sem nenhum executável na raiz (ex.: o disco bônus do God of War II)
+        if ($txtLog -match 'de PS2 na raiz\)') {
+            throw ("esta ISO não tem o jogo (nenhum executável de PS2 nela). Pode ser o disco bônus: use a ISO do disco principal do $($JOGO.nome) ($($JOGO.serial)).`r`n" +
+                   "  This ISO does not contain the game (no PS2 executable in it). It may be the bonus disc: use the main disc of $($JOGO.nome) ($($JOGO.serial)).`r`n" +
+                   "  Esta ISO no contiene el juego (no tiene ningún ejecutable de PS2). Puede ser el disco extra: usa el disco principal de $($JOGO.nome) ($($JOGO.serial)).")
+        }
         if ($txtLog -match 'a ISO tem ([^\r\n]+)') {
             # 02/12 (report 1565): a ISO tem o executável de outra edição que o port aceita: segue com ela
             $outra = $null
@@ -937,6 +951,7 @@ Etapa '7_jogar' {
         'set "RAIZ=%~dp0"',
         'set /p ISO=<"%RAIZ%trabalho\iso.txt"',
         'if not exist "%ISO%" (echo A ISO nao esta mais em "%ISO%". Rode o gerar de novo com -RefazerDe 2. & pause & exit /b 1)',
+        "if not exist `"%RAIZ%trabalho\disc\$($JOGO.elf)`" (echo Faltam os arquivos do disco em trabalho\disc. Rode o gerar de novo. / Disc files are missing: run gerar again. / Faltan los archivos del disco: ejecuta gerar de nuevo. & pause & exit /b 1)",
         'set "PS2X_CD_IMAGE=%ISO%"',
         "set `"PS2X_CD_ROOT=$raizCd`"",
         'if not exist "%RAIZ%out" mkdir "%RAIZ%out"')
