@@ -315,7 +315,7 @@ Etapa '1_ferramentas' {
         $falta += 'Visual Studio 2022 Build Tools com C++ e "C++ CMake tools":' +
                   "`r`n    winget install Microsoft.VisualStudio.2022.BuildTools --override `"--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.CMake.Project --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --includeRecommended`""
     }
-    if ($falta) { throw ("Falta instalar:`r`n  - " + ($falta -join "`r`n  - ")) }
+    if ($falta) { throw ("Falta instalar (instale e gere de novo) / Missing, install it and generate again / Falta instalar (instálalo y genera de nuevo):`r`n  - " + ($falta -join "`r`n  - ")) }
     Anotar $LOG "Visual Studio em $vs"
     # opcional: com o clang-cl do Visual Studio a geometria (VU1) compila com ele e roda um pouco mais rápido
     if (Test-Path (Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe')) { Anotar $LOG 'clang-cl: sim' }
@@ -335,7 +335,11 @@ New-Item -ItemType Directory -Force $TMPC | Out-Null
 function ComVS([string]$linha) { "call `"$VCVARS`" >nul && set `"TEMP=$TMPC`" && set `"TMP=$TMPC`" && $linha" }
 # sem o Windows SDK o CMake falha em "Detecting C compiler ABI" (RC Pass 1 failed, CMAKE_MT-NOTFOUND): avisa antes
 SemExcecao { cmd /d /c (ComVS 'where rc.exe mt.exe') *> $null }
-if ($LASTEXITCODE -ne 0) { throw 'falta o Windows SDK (rc.exe/mt.exe) no Visual Studio Build Tools. Abra o Visual Studio Installer > Modificar > marque "SDK do Windows 11" (ou 10) e gere de novo.' }
+if ($LASTEXITCODE -ne 0) {
+    throw ('falta o Windows SDK (rc.exe/mt.exe) no Visual Studio Build Tools. Abra o Visual Studio Installer > Modificar > marque "SDK do Windows 11" (ou 10) e gere de novo.' + "`r`n" +
+           '  The Windows SDK (rc.exe/mt.exe) is missing from Visual Studio Build Tools. Open the Visual Studio Installer > Modify > tick "Windows 11 SDK" (or 10) and generate again.' + "`r`n" +
+           '  Falta el Windows SDK (rc.exe/mt.exe) en Visual Studio Build Tools. Abre el Visual Studio Installer > Modificar > marca "SDK de Windows 11" (o 10) y genera de nuevo.')
+}
 
 # ---------------------------------------------------------------------------- disco
 function Escolher-Iso([string]$texto) {
