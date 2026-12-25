@@ -6,10 +6,13 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 ## 25/12/2026 · 0.1.39
 ### pt
 - **Save state:** um pedido feito durante um vídeo lento agora é recusado, com aviso na tela; antes podia gravar um estado que ficava parado ao ser carregado.
+- **Save state:** os estados salvos nas versões anteriores não carregam nesta: crie um novo depois de atualizar. O salvamento do próprio jogo continua valendo.
 ### en
 - **Save states:** a save requested during a slow video is now refused, with an on-screen notice; it could previously store a state that froze when loaded.
+- **Save states:** states saved in earlier versions do not load in this one: create a new one after updating. The game's own saves still work.
 ### es
 - **Estados guardados:** si pides guardar durante un vídeo lento, ahora se rechaza con un aviso en pantalla; antes podía guardarse un estado que se quedaba parado al cargarlo.
+- **Estados guardados:** los estados guardados en versiones anteriores no cargan en esta: crea uno nuevo después de actualizar. Las partidas guardadas del propio juego siguen sirviendo.
 
 ## 24/12/2026 · 0.1.38
 ### pt
