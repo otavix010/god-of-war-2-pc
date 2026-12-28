@@ -334,12 +334,55 @@ $TMPC = Join-Path $R 'out\tmp'
 New-Item -ItemType Directory -Force $TMPC | Out-Null
 function ComVS([string]$linha) { "call `"$VCVARS`" >nul && set `"TEMP=$TMPC`" && set `"TMP=$TMPC`" && $linha" }
 # sem o Windows SDK o CMake falha em "Detecting C compiler ABI" (RC Pass 1 failed, CMAKE_MT-NOTFOUND): avisa antes
-SemExcecao { cmd /d /c (ComVS 'where rc.exe mt.exe') *> $null }
+# (um "where" por programa: com os dois juntos ele devolve 0 mesmo faltando um)
+SemExcecao { cmd /d /c (ComVS 'where rc.exe && where mt.exe') *> $null }
 if ($LASTEXITCODE -ne 0) {
     throw ('falta o Windows SDK (rc.exe/mt.exe) no Visual Studio Build Tools. Abra o Visual Studio Installer > Modificar > marque "SDK do Windows 11" (ou 10) e gere de novo.' + "`r`n" +
            '  The Windows SDK (rc.exe/mt.exe) is missing from Visual Studio Build Tools. Open the Visual Studio Installer > Modify > tick "Windows 11 SDK" (or 10) and generate again.' + "`r`n" +
            '  Falta el Windows SDK (rc.exe/mt.exe) en Visual Studio Build Tools. Abre el Visual Studio Installer > Modificar > marca "SDK de Windows 11" (o 10) y genera de nuevo.')
 }
+# report 1691: o instalador diz que o componente do CMake existe, mas os arquivos dele sumiram (instalação danificada,
+# antivírus) e o vcvars64.bat não reclama: a etapa 6 parava com "'cmake' não é reconhecido". Confere se o cmake e o ninja
+# abrem de verdade; se não abrirem pelo PATH, usa os da pasta do Visual Studio; se nem assim, para com o que fazer
+function Faltam-CMake {
+    foreach ($x in 'cmake', 'ninja') {
+        $exe = SemExcecao { cmd /d /c (ComVS "where $x.exe") 2>$null } | Select-Object -First 1
+        if (-not $exe) { $x; continue }
+        # direto, sem o cmd: com o .exe corrompido o cmd abre uma janela de erro do Windows e fica esperando por ela
+        try {
+            $i = New-Object Diagnostics.ProcessStartInfo $exe, '--version'
+            $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+            $pr = [Diagnostics.Process]::Start($i)
+            # demorou demais (antivírus, disco lento) não prova defeito: segue
+            if (-not $pr.WaitForExit(60000)) { try { $pr.Kill() } catch { }; continue }
+            if ($pr.ExitCode -ne 0) { $x }
+        } catch { $x }
+    }
+}
+function Conferir-CMake {
+    $falta = @(Faltam-CMake)
+    if (-not $falta.Count) { return }
+    $base = Join-Path $VS 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+    $dirs = @{ cmake = (Join-Path $base 'CMake\bin'); ninja = (Join-Path $base 'Ninja') }
+    $antes = $env:PATH
+    foreach ($x in $falta) { if (Test-Path -LiteralPath (Join-Path $dirs[$x] "$x.exe")) { $env:PATH = $dirs[$x] + ';' + $env:PATH } }
+    if ($env:PATH -ne $antes) {
+        $era = $falta
+        $falta = @(Faltam-CMake)
+        if (-not $falta.Count) { Msg "$($era -join ' e ') fora do PATH do Visual Studio: usando direto da pasta dele"; return }
+    }
+    # a etapa 1 deixa de constar como feita: a próxima geração confere tudo de novo
+    Remove-Item -LiteralPath (Join-Path $OUT '1_ferramentas.ok') -Force -ErrorAction SilentlyContinue
+    $n = $falta -join ', '
+    throw ("o Visual Studio Build Tools está danificado ou incompleto: não abre $n (pasta: $base).`r`n" +
+           "  Abra o Visual Studio Installer. No Build Tools 2022, clique em Mais > Reparar, reinicie o PC e gere de novo.`r`n" +
+           "  Se continuar: Modificar > Componentes individuais > marque `"Ferramentas do CMake do C++ para Windows`" (C++ CMake tools for Windows). Se já estiver marcado, desmarque, aplique, marque de novo e aplique.`r`n" +
+           "  Visual Studio Build Tools is damaged or incomplete: $n does not run. Open the Visual Studio Installer. Under Build Tools 2022, click More > Repair, restart the PC and generate again.`r`n" +
+           "  If it still fails: Modify > Individual components > tick `"C++ CMake tools for Windows`". If it is already ticked, untick it, apply, tick it again and apply.`r`n" +
+           "  Visual Studio Build Tools está dañado o incompleto: no se abre $n. Abre el Visual Studio Installer. En Build Tools 2022, haz clic en Más > Reparar, reinicia el PC y genera de nuevo.`r`n" +
+           "  Si continúa: Modificar > Componentes individuales > marca `"Herramientas de CMake de C++ para Windows`" (C++ CMake tools for Windows). Si ya está marcado, desmárcalo, aplica, márcalo de nuevo y aplica.")
+}
+Conferir-CMake
 
 # ---------------------------------------------------------------------------- disco
 function Escolher-Iso([string]$texto) {
@@ -859,7 +902,7 @@ Etapa '6_compilar' {
     # com internet, o ícone vem da capa do jogo (jogo.json: icone_capa, a mesma do launcher); sem ela, fica o do port
     if ($JOGO.icone_capa) {
         $icoCapa = Join-Path $T 'icone_capa.ico'
-        if (-not (Test-Path -LiteralPath $icoCapa)) { try { IconeDaCapa $JOGO.icone_capa $icoCapa } catch { Anotar $LOG "ícone da capa não baixou ($_); fica o ícone do port" } }
+        if (-not (Test-Path -LiteralPath $icoCapa)) { try { IconeDaCapa $JOGO.icone_capa $icoCapa } catch { Anotar $LOG ("ícone da capa não baixou ({0}); fica o ícone do port" -f $(if ($_.Exception.Response) { "HTTP $([int]$_.Exception.Response.StatusCode)" } else { ("$($_.Exception.Message)" -split '[\r\n]+')[0] })) } }
         if ((Test-Path -LiteralPath $icoCapa) -and (Get-Item -LiteralPath $icoCapa).Length -gt 1000) { $ico = ($icoCapa -replace '\\', '/') }
     }
     if (Test-Path -LiteralPath $ico) { $cfg += " `"-DOTX_ICONE=$ico`"" }
@@ -908,6 +951,7 @@ Etapa '6_compilar' {
             }
         }
     }
+    Conferir-CMake   # de novo: a tradução pode ter levado muitos minutos desde a primeira conferência
     Exec $LOG (ComVS "cmake -S `"$C`" -B `"$BJ`" -G Ninja $cfg")
     $l0 = (Get-Item -LiteralPath $LOG).Length
     try { ExecPulso $LOG (ComVS "cmake --build `"$BJ`" --target ps2EntryRunner --parallel $Jobs") }

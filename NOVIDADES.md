@@ -3,6 +3,17 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 28/12/2026 · 0.1.40
+### pt
+- **Gerador:** antes de começar e antes de compilar, confere se o CMake e o Ninja do Visual Studio Build Tools abrem de verdade. Se não abrirem, tenta usá-los direto da pasta do Visual Studio; se ainda assim não der, para com um aviso que explica como reparar a instalação.
+- **Edição europeia:** o ícone do jogo volta a usar a capa.
+### en
+- **Generator:** before starting and before compiling, it now checks that CMake and Ninja from Visual Studio Build Tools really run. If they do not, it tries them straight from the Visual Studio folder; if that fails too, it stops with a message explaining how to repair the installation.
+- **European edition:** the game icon uses the cover art again.
+### es
+- **Generador:** antes de empezar y antes de compilar, comprueba que CMake y Ninja de Visual Studio Build Tools se abren de verdad. Si no se abren, intenta usarlos directamente desde la carpeta de Visual Studio; si tampoco funciona, se detiene con un aviso que explica cómo reparar la instalación.
+- **Edición europea:** el icono del juego vuelve a usar la carátula.
+
 ## 25/12/2026 · 0.1.39
 ### pt
 - **Save state:** um pedido feito durante um vídeo lento agora é recusado, com aviso na tela; antes podia gravar um estado que ficava parado ao ser carregado.
