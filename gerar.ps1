@@ -346,17 +346,26 @@ if ($LASTEXITCODE -ne 0) {
 # abrem de verdade; se não abrirem pelo PATH, usa os da pasta do Visual Studio; se nem assim, para com o que fazer
 function Faltam-CMake {
     foreach ($x in 'cmake', 'ninja') {
-        $exe = SemExcecao { cmd /d /c (ComVS "where $x.exe") 2>$null } | Select-Object -First 1
-        if (-not $exe) { $x; continue }
+        $achado = SemExcecao { cmd /d /c (ComVS "(where $x.exe || where $x.bat || where $x.cmd)") 2>$null }
+        if ($LASTEXITCODE -ne 0) { $x; continue }
+        # só acusa com certeza (o Windows diz que o arquivo não é um programa válido, ou ele abre e devolve erro). Na dúvida
+        # segue para a etapa 6: caminho com letras que se perdem na leitura do cmd (C:\Usuários\João), acesso negado, demora
+        $exe = "$($achado | Select-Object -First 1)".Trim()
+        $existe = $false
+        try { $existe = $exe -like '*.exe' -and (Test-Path -LiteralPath $exe -PathType Leaf -ErrorAction Stop) } catch { }
+        if (-not $existe) { continue }
         # direto, sem o cmd: com o .exe corrompido o cmd abre uma janela de erro do Windows e fica esperando por ela
         try {
             $i = New-Object Diagnostics.ProcessStartInfo $exe, '--version'
             $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
             $pr = [Diagnostics.Process]::Start($i)
-            # demorou demais (antivírus, disco lento) não prova defeito: segue
             if (-not $pr.WaitForExit(60000)) { try { $pr.Kill() } catch { }; continue }
             if ($pr.ExitCode -ne 0) { $x }
-        } catch { $x }
+        } catch {
+            $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+            # 193: não é um aplicativo Win32 válido; 216: feito para outro tipo de processador
+            if ($e -is [ComponentModel.Win32Exception] -and $e.NativeErrorCode -in 193, 216) { $x }
+        }
     }
 }
 function Conferir-CMake {

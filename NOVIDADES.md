@@ -3,6 +3,14 @@
 O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atualização tem um título
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e espanhol (### es). As mais novas ficam em cima.
 
+## 28/12/2026 · 0.1.41
+### pt
+- **Gerador:** a conferência do CMake e do Ninja não acusa mais defeito numa instalação boa quando a pasta tem letras que o Windows não consegue mostrar no console.
+### en
+- **Generator:** the CMake and Ninja check no longer reports a fault in a good installation when its folder has letters that Windows cannot show in the console.
+### es
+- **Generador:** la comprobación de CMake y Ninja ya no señala un fallo en una instalación correcta cuando su carpeta tiene letras que Windows no puede mostrar en la consola.
+
 ## 28/12/2026 · 0.1.40
 ### pt
 - **Gerador:** antes de começar e antes de compilar, confere se o CMake e o Ninja do Visual Studio Build Tools abrem de verdade. Se não abrirem, tenta usá-los direto da pasta do Visual Studio; se ainda assim não der, para com um aviso que explica como reparar a instalação.
